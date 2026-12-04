@@ -1,0 +1,100 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a release with this version (e.g. v1.0.0). Leave empty to just build.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
+      - name: Embed icon and version info
+        run: cd tools/mkres && go mod tidy && go run . ../../icon.png ../../rsrc_windows_amd64.syso
+      - name: Build Windows exe
+        run: |
+          go mod tidy
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o Cover-Grabber.exe .
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: Cover-Grabber.exe }
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare extension + HTML cover maker
+        run: |
+          python3 tools/build-web.py
+          cd extension && zip -r ../Cover-Grabber-Extension.zip . && cd ..
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: |
+            Cover-Grabber-Extension.zip
+            Cover-Maker.html
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build APK
+        run: |
+          python3 tools/build-web.py
+          cd android && gradle assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk ../Cover-Grabber.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: android, path: Cover-Grabber.apk }
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.release != ''
+    needs: [windows, web, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.release }}
+          name: Cover Grabber ${{ github.event.inputs.release }}
+          body: |
+            **Downloads**
+            - `Cover-Grabber.exe`: Windows app (Windows 10/11). Unsigned, so choose *More info → Run anyway* if Windows warns you.
+            - `Cover-Grabber.apk`: Android app (Android 10+). Allow "install unknown apps" for your browser/files app to install it.
+            - `Cover-Grabber-Extension.zip`: Chrome / Edge extension. Unzip, open `chrome://extensions`, turn on Developer mode, *Load unpacked*, pick the folder.
+            - `Cover-Maker.html`: the cover maker as a single web page. Open it in any browser.
+
+            All cover art comes from [The Cover Project](https://www.thecoverproject.net) community. Unofficial fan tool, not affiliated with The Cover Project. Game artwork and logos belong to their owners.
+          files: |
+            Cover-Grabber.exe
+            Cover-Grabber.apk
+            Cover-Grabber-Extension.zip
+            Cover-Maker.html
+
+  pages:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [web]
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment: { name: github-pages }
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/build-web.py
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - uses: actions/deploy-pages@v4

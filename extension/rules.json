@@ -1,0 +1,108 @@
+[
+ {
+  "id": 1,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "requestDomains": [
+    "doubleclick.net",
+    "googlesyndication.com",
+    "googleadservices.com",
+    "adservice.google.com",
+    "google-analytics.com",
+    "googletagmanager.com",
+    "googletagservices.com",
+    "amazon-adsystem.com",
+    "adnxs.com",
+    "taboola.com",
+    "outbrain.com",
+    "criteo.com",
+    "criteo.net",
+    "pubmatic.com",
+    "rubiconproject.com",
+    "openx.net",
+    "adsafeprotected.com",
+    "moatads.com",
+    "media.net",
+    "ezoic.net",
+    "ezojs.com",
+    "gumgum.com",
+    "sharethrough.com",
+    "33across.com",
+    "quantserve.com",
+    "quantcount.com",
+    "scorecardresearch.com",
+    "adthrive.com",
+    "mediavine.com",
+    "carbonads.com",
+    "buysellads.com",
+    "propellerads.com",
+    "popads.net",
+    "exoclick.com",
+    "juicyads.com",
+    "venatus.com",
+    "playwire.com",
+    "snigel.com",
+    "freestar.com",
+    "primis.tech",
+    "connatix.com",
+    "sovrn.com",
+    "lijit.com",
+    "indexww.com",
+    "casalemedia.com",
+    "smartadserver.com",
+    "adform.net",
+    "nitropay.com",
+    "adsterra.com",
+    "hotjar.com",
+    "facebook.net",
+    "fundingchoicesmessages.google.com",
+    "infolinks.com",
+    "mgid.com",
+    "revcontent.com",
+    "3lift.com",
+    "adsrvr.org",
+    "sitemeter.com"
+   ]
+  }
+ },
+ {
+  "id": 2,
+  "priority": 2,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "regexFilter": "^https://(www\\.)?thecoverproject\\.net/(?!cdn-cgi/).*\\.js(\\?.*)?$",
+   "resourceTypes": [
+    "script"
+   ]
+  }
+ },
+ {
+  "id": 3,
+  "priority": 1,
+  "action": {
+   "type": "block"
+  },
+  "condition": {
+   "initiatorDomains": [
+    "thecoverproject.net"
+   ],
+   "excludedRequestDomains": [
+    "thecoverproject.net",
+    "cloudflare.com",
+    "digitaloceanspaces.com"
+   ],
+   "resourceTypes": [
+    "script",
+    "sub_frame",
+    "media",
+    "websocket",
+    "ping"
+   ]
+  }
+ }
+]

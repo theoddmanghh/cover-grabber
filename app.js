@@ -1,0 +1,1019 @@
+/* Cover Grabber — runs on top of thecoverproject.net inside the app window
+   (online), or on a tiny local page (offline library).
+   All covers come from The Cover Project (https://www.thecoverproject.net). */
+(function () {
+  if (window.top !== window) return;
+  var LOCAL = window.__CG_LOCAL || '__LOCAL__';
+  var onSite = /(^|\.)thecoverproject\.net$/i.test(location.hostname);
+  var onLocal = location.href.indexOf(LOCAL) === 0 || (location.hostname === '127.0.0.1' && LOCAL.indexOf(location.host) >= 0);
+  if (!onSite && !onLocal) return;
+  if (window.__coverGrabber) return;
+  window.__coverGrabber = true;
+
+  var OFFLINE = onLocal;
+  var rawView = /[?&]cgsite=1/.test(location.search);
+  var SITE = 'https://www.thecoverproject.net';
+  var SUPPORT = 'https://www.thecoverproject.net/';
+
+  var PLATFORMS = [
+    { key: 'wii',  label: 'Wii',      re: /\bwii\b(?!\s*-?\s*u\b)/i,           color: '#3fb6f0' },
+    { key: 'x360', label: 'Xbox 360', re: /xbox\s*360/i,                       color: '#7bc043' },
+    { key: 'xone', label: 'Xbox One', re: /xbox\s*one/i,                       color: '#2e9e3e' },
+    { key: 'ps3',  label: 'PS3',      re: /(playstation|ps)\s*-?\s*3(?!\d)/i,  color: '#3d4bd6' },
+    { key: 'ps4',  label: 'PS4',      re: /(playstation|ps)\s*-?\s*4(?!\d)/i,  color: '#2a6fdb' },
+    { key: 'ps5',  label: 'PS5',      re: /(playstation|ps)\s*-?\s*5(?!\d)/i,  color: '#c9d3e6' },
+    { key: '3ds',  label: '3DS',      re: /\b(new\s+)?(nintendo\s+)?3ds\b/i,  color: '#e4322b' },
+    { key: 'ds',   label: 'DS',       re: /(^|\s)(nintendo\s+)?ds(\s|$)/i,     color: '#a7aab3' }
+  ];
+  var CACHE_HOURS = 24;
+  var OFFLINE_MAX_BYTES = 900 * 1024; // offline copies are squeezed under ~0.9 MB
+
+  /* ---------- splash: covers the screen from the very first moment ---------- */
+  var splashCss, splash;
+  function addSplash() {
+    if (rawView || splash) return;
+    var root = document.documentElement;
+    if (!root) return false;
+    splashCss = document.createElement('style');
+    splashCss.id = 'cg-splash-css';
+    splashCss.textContent = 'html{background:#15131c!important}body{visibility:hidden!important}' +
+      '#cg-splash{position:fixed;inset:0;z-index:2147483647;background:#15131c;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;font:600 15px "Segoe UI",system-ui,sans-serif;color:#cfc9dc;transition:opacity .25s;visibility:visible!important}' +
+      '#cg-splash .cg-l{width:96px;height:96px;background:url(__ICON__) center/contain no-repeat;animation:cgb 1.2s ease-in-out infinite}' +
+      '#cg-splash .cg-d{width:140px;height:4px;border-radius:4px;background:#2a2636;overflow:hidden}' +
+      '#cg-splash .cg-d:after{content:"";display:block;width:40%;height:100%;background:#ffd23f;border-radius:4px;animation:cgs 1s ease-in-out infinite}' +
+      '@keyframes cgb{50%{transform:translateY(-6px) rotate(-3deg)}}@keyframes cgs{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}';
+    root.appendChild(splashCss);
+    splash = document.createElement('div');
+    splash.id = 'cg-splash';
+    splash.innerHTML = '<div class="cg-l"></div><div>Cover Grabber</div><div class="cg-d"></div>';
+    root.appendChild(splash);
+    return true;
+  }
+  if (!addSplash() && !rawView) {
+    var mo = new MutationObserver(function () { if (addSplash()) mo.disconnect(); });
+    mo.observe(document, { childList: true, subtree: true });
+  }
+  function hideSplash() {
+    if (!splash) return;
+    var s1 = splash, s2 = splashCss; splash = null;
+    if (s2) s2.textContent = s2.textContent.replace('body{visibility:hidden!important}', '');
+    s1.style.opacity = '0';
+    setTimeout(function () { s1.remove(); }, 300);
+  }
+  function keepOnTop() { // re-attach if the page rewrites <html>
+    if (splash && !splash.isConnected && document.documentElement) {
+      document.documentElement.appendChild(splashCss); document.documentElement.appendChild(splash);
+    }
+  }
+
+  function isChallenge() {
+    return /just a moment|attention required|security verification/i.test(document.title) ||
+      !!document.querySelector('#challenge-form, #challenge-stage, .cf-turnstile, #cf-wrapper, [name="cf-turnstile-response"]') ||
+      location.pathname.indexOf('/cdn-cgi/') === 0;
+  }
+
+  function start() {
+    keepOnTop();
+    if (rawView) return hideSplash();
+    if (!OFFLINE && isChallenge()) {
+      // Usually passes on its own in a second and reloads; only show it if it needs a click.
+      setTimeout(function () { if (isChallenge()) hideSplash(); }, 4500);
+      return;
+    }
+    takeOver(OFFLINE ? [] : collectCatLinks(document));
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
+  else start();
+
+  /* ---------- helpers ---------- */
+  function el(tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === 'class') e.className = attrs[k];
+      else if (k === 'text') e.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  }
+  window.__cgEl = el;
+  // Own helpers: the site's old Prototype.js library breaks the browser's built-in find/filter on page lists.
+  function findIn(list, fn) { for (var i = 0; i < list.length; i++) if (fn(list[i], i)) return list[i]; return undefined; }
+  function filterIn(list, fn) { var out = []; for (var i = 0; i < list.length; i++) if (fn(list[i], i)) out.push(list[i]); return out; }
+  function abs(href, base) { try { return new URL(href, base || location.href).href; } catch (e) { return null; } }
+  function clean(s) { return (s || '').replace(/\s+/g, ' ').trim(); }
+  var native = function (n) { return typeof window[n] === 'function'; };
+
+  async function cacheGet(k) {
+    try { if (native('cgCacheGet')) { var v = await window.cgCacheGet(k); if (v) return JSON.parse(v); } } catch (e) {}
+    try { return JSON.parse(localStorage.getItem('cg_' + k)); } catch (e) { return null; }
+  }
+  async function cachePut(k, v) {
+    var s = JSON.stringify(v);
+    try { if (native('cgCachePut')) await window.cgCachePut(k, s); } catch (e) {}
+    try { localStorage.setItem('cg_' + k, s); } catch (e) {}
+  }
+
+  var DIAG = window.__cgDiag = [];
+  function dlog() { var m = Array.prototype.slice.call(arguments).map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join(' '); DIAG.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (DIAG.length > 400) DIAG.shift(); }
+  function tfetch(url, ms, opts) {
+    var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 30000);
+    return fetch(url, Object.assign({ credentials: 'include', signal: ctl.signal }, opts || {}))
+      .catch(function (e) { if (e.name === 'AbortError') throw new Error('timed out'); throw e; })
+      .finally(function () { clearTimeout(t); });
+  }
+  async function getDoc(path) {
+    var r = await tfetch(path, 30000);
+    var txt = await r.text();
+    var doc = new DOMParser().parseFromString(txt, 'text/html');
+    dlog('PAGE', path, '->', r.status, r.url, 'title=' + (doc.title || '').slice(0, 60), 'len=' + txt.length,
+      'game_id=' + doc.querySelectorAll('a[href*="game_id="]').length, 'cover_id=' + doc.querySelectorAll('a[href*="cover_id="]').length,
+      'download=' + doc.querySelectorAll('a[href*="download"]').length);
+    if (/just a moment|attention required/i.test(doc.title || '')) {
+      var err = new Error('verify'); err.verify = true; throw err;
+    }
+    return { doc: doc, url: r.url || abs(path) };
+  }
+
+  function collectCatLinks(doc) {
+    var out = [];
+    doc.querySelectorAll('a[href*="cat_id="]').forEach(function (a) {
+      var m = /cat_id=(\d+)/.exec(a.getAttribute('href'));
+      var t = clean(a.textContent || a.getAttribute('title') || '');
+      if (m && t) out.push({ id: m[1], text: t });
+    });
+    return out;
+  }
+
+  function matchPlatforms(links) {
+    var map = {};
+    PLATFORMS.forEach(function (p) {
+      var hit = links.find(function (l) {
+        if (!p.re.test(l.text)) return false;
+        if (p.key === 'wii' && /\bu\b|wiiware|virtual/i.test(l.text)) return false;
+        if (p.key === 'xone' && /series/i.test(l.text)) return false;
+        if (p.key === 'ds' && /3ds|dsi\s*ware/i.test(l.text)) return false;
+        return true;
+      });
+      if (hit) map[p.key] = hit.id;
+    });
+    return map;
+  }
+
+  /* ---------- UI ---------- */
+  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE };
+  var ui = {};
+
+  async function refreshOfflineIdx() {
+    try { if (native('cgOfflineIndex')) state.offlineIdx = JSON.parse(await window.cgOfflineIndex()) || {}; } catch (e) {}
+  }
+  function offKey(g) { return label(g.p) + ':' + g.id; }
+  function offlineGame(g) { return state.offlineIdx[offKey(g)]; }
+
+  function cleanBuiltins() {
+    try { delete Array.prototype.toJSON; delete String.prototype.toJSON; delete Object.prototype.toJSON; delete Hash; } catch (e) {}
+  }
+  function takeOver(initialLinks) {
+    cleanBuiltins();
+    if (!OFFLINE) { try { window.stop(); } catch (e) {} }
+    document.title = 'Cover Grabber';
+    document.querySelectorAll('link[rel="stylesheet"], style, script, iframe, object, embed').forEach(function (n) { if (n.id !== 'cg-splash-css') n.remove(); });
+    document.documentElement.removeAttribute('style');
+    document.body = document.createElement('body');
+    Array.prototype.slice.call(document.documentElement.children).forEach(function (n) {
+      if (n !== document.head && n !== document.body && n.id !== 'cg-splash' && n.id !== 'cg-splash-css') n.remove();
+    });
+    document.head.appendChild(el('style', { text: CSS }));
+    // Anything the site's leftover code tries to add later (ads, popups) gets removed.
+    new MutationObserver(function (muts) {
+      muts.forEach(function (m) { m.addedNodes.forEach(function (n) {
+        if (n.nodeType !== 1 || n.id === 'cg-splash' || n.id === 'cg-splash-css') return;
+        if (n.hasAttribute('data-cg')) return;
+        if (n.parentNode === document.body && !n.classList.contains('cg')) n.remove();
+        else if (n.parentNode === document.documentElement && n !== document.head && n !== document.body) n.remove();
+        else if (/^(IFRAME|SCRIPT|OBJECT|EMBED|INS)$/.test(n.tagName)) n.remove();
+      }); });
+    }).observe(document.documentElement, { childList: true, subtree: true });
+
+    ui.root = el('div', { class: 'cg' });
+    ui.chips = el('div', { class: 'chips' });
+    ui.search = el('input', { class: 'search', type: 'search', placeholder: 'Search games…  (e.g. Halo, Mario, Gran Turismo)', autofocus: 'autofocus' });
+    ui.status = el('div', { class: 'status' });
+    ui.grid = el('div', { class: 'grid' });
+    ui.more = el('button', { class: 'more', text: 'Show more', onclick: function () { state.shown += 240; render(); } });
+    ui.toast = el('div', { class: 'toast' });
+    ui.panel = el('div', { class: 'panel hidden' });
+    ui.offToggle = el('label', { class: 'offtoggle' }, [
+      el('input', { type: 'checkbox', onchange: function (e) { state.onlyOffline = e.target.checked; state.shown = 240; render(); } }),
+      ' Only show games saved for offline'
+    ]);
+    if (state.onlyOffline) ui.offToggle.firstChild.checked = true;
+    ui.bulk = el('button', { class: 'ghost sm2 hidden', onclick: bulkSave });
+
+    var modeBtn = OFFLINE
+      ? el('button', { class: 'ghost', text: '🌐 Go online', title: 'Reconnect to The Cover Project', onclick: function () { if (native('cgGo')) window.cgGo('online'); else location.href = SITE; } })
+      : el('button', { class: 'ghost', text: '📦 Offline library', title: 'Covers you saved for offline', onclick: function () { if (native('cgGo')) window.cgGo('offline'); } });
+
+    var header = el('header', {}, [
+      el('div', { class: 'brand' }, [
+        el('div', { class: 'logo' }),
+        el('div', {}, [el('div', { class: 'name' }, ['Cover Grabber', OFFLINE ? el('span', { class: 'badge', text: 'OFFLINE' }) : null]),
+          el('div', { class: 'tag', text: 'Printable game covers from The Cover Project' })])
+      ]),
+      ui.search,
+      el('button', { class: 'ghost', text: '🎨 Make a cover', onclick: function () { if (window.__cgDesigner) window.__cgDesigner.open(); } }),
+      modeBtn,
+      el('button', { class: 'ghost', text: '📁 Open folder', title: 'Open your Game Covers folder', onclick: function () {
+        if (native('cgOpenFolder')) window.cgOpenFolder('').catch(function (e) { toast('Could not open folder: ' + e); });
+        else toast('Covers go to Downloads\\Game Covers');
+      } })
+    ]);
+
+    var footer = el('footer', {}, [
+      el('span', {}, ['All covers come from ',
+        el('a', { href: '#', text: 'The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SITE + '/'); } }),
+        ' — made and shared for free by its community. Huge thanks to them! Cover Grabber is an unofficial fan tool, not affiliated with The Cover Project. Game artwork belongs to its respective owners. '
+      ]),
+      el('button', { class: 'ghost sm2', text: '🩺 Test connection', onclick: function (e) { selfTest(e.currentTarget); } }),
+      el('a', { href: '#', class: 'support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })
+    ]);
+
+    ui.root.append(header, ui.chips, el('div', { class: 'bar' }, [ui.status, ui.bulk, ui.offToggle]), ui.grid, ui.more, footer, ui.panel, ui.toast);
+    document.body.appendChild(ui.root);
+
+    ui.search.addEventListener('input', function () { state.query = ui.search.value; state.shown = 240; render(); });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') closePanel();
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !document.querySelector('.dz:not(.hidden)')) { e.preventDefault(); ui.search.focus(); ui.search.select(); }
+    });
+
+    buildChips();
+    requestAnimationFrame(function () { requestAnimationFrame(hideSplash); });
+    window.__cgToast = toast;
+    window.__cgSaveBlob = saveBlobNative;
+
+    refreshOfflineIdx().then(function () {
+      if (OFFLINE) return selectPlatform('all');
+      resolvePlatforms(initialLinks).then(function () { return selectPlatform(state.platform); }).then(function () {
+        PLATFORMS.forEach(function (p, i) {
+          setTimeout(function () { if (!state.games[p.key]) loadGames(p.key).catch(function () {}); }, 1500 + i * 700);
+        });
+      });
+    });
+  }
+
+  function buildChips() {
+    ui.chips.innerHTML = '';
+    [{ key: 'all', label: 'All 8', color: '#ffd23f' }].concat(PLATFORMS).forEach(function (p) {
+      ui.chips.appendChild(el('button', { class: 'chip' + (state.platform === p.key ? ' on' : ''), 'data-k': p.key, onclick: function () { selectPlatform(p.key); } },
+        [el('i', { style: 'background:' + p.color }), p.label]));
+    });
+  }
+
+  async function resolvePlatforms(initialLinks) {
+    var cached = await cacheGet('catIds');
+    var map = matchPlatforms(initialLinks || []);
+    if (Object.keys(map).length < PLATFORMS.length) {
+      setStatus('Finding consoles on The Cover Project…');
+      for (var path of ['/', '/view.php']) {
+        try {
+          var r = await getDoc(path);
+          var m2 = matchPlatforms(collectCatLinks(r.doc));
+          for (var k in m2) if (!map[k]) map[k] = m2[k];
+          if (Object.keys(map).length === PLATFORMS.length) break;
+        } catch (e) { if (e.verify) return needVerify(); }
+      }
+    }
+    if (cached) for (var c in cached) if (!map[c]) map[c] = cached[c];
+    state.catIds = map;
+    cachePut('catIds', map);
+    var missing = PLATFORMS.filter(function (p) { return !map[p.key]; }).map(function (p) { return p.label; });
+    if (missing.length) toast('Could not find: ' + missing.join(', ') + ' on the site right now.');
+  }
+
+  function needVerify() {
+    setStatus('');
+    ui.grid.innerHTML = '';
+    ui.grid.appendChild(el('div', { class: 'empty' }, [
+      el('h3', { text: 'The Cover Project wants a quick human check' }),
+      el('p', { text: 'Their site uses a security check. Click below, complete it, and Cover Grabber will come straight back.' }),
+      el('button', { class: 'big', text: 'Do the check', onclick: function () { location.href = '/?cgverify=' + Date.now(); } })
+    ]));
+  }
+
+  async function selectPlatform(key) {
+    state.platform = key; state.shown = 240;
+    ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
+    var keys = key === 'all' ? PLATFORMS.map(function (p) { return p.key; }) : [key];
+    for (var k of keys) {
+      if (!state.games[k]) {
+        try { await loadGames(k); }
+        catch (e) {
+          if (e.verify) return needVerify();
+          var c = await cacheGet('games_' + k);
+          state.games[k] = c && c.list ? c.list : [];
+          if (!state.games[k].length) toast('Could not load ' + label(k) + ': ' + e.message);
+        }
+      }
+      if (state.platform !== key) return;
+      render();
+    }
+    render();
+  }
+
+  function label(k) { var p = PLATFORMS.find(function (x) { return x.key === k; }); return p ? p.label : k; }
+
+  var loadingP = {};
+  function loadGames(k) {
+    if (!loadingP[k]) loadingP[k] = loadGames2(k).finally(function () { delete loadingP[k]; });
+    return loadingP[k];
+  }
+  async function loadGames2(k) {
+    var cached = await cacheGet('games_' + k);
+    if (OFFLINE) {
+      var list = cached && cached.list ? cached.list.slice() : [];
+      // make sure every offline-saved game shows even if the list was never cached
+      var have = {}; list.forEach(function (g) { have[g.id] = 1; });
+      Object.keys(state.offlineIdx).forEach(function (key) {
+        var o = state.offlineIdx[key];
+        if (o.p === label(k)) { var id = key.split(':')[1]; if (!have[id]) list.push({ id: id, t: o.t, p: k }); }
+      });
+      list.sort(function (a, b) { return a.t.localeCompare(b.t); });
+      state.games[k] = list; return;
+    }
+    if (cached && cached.list && cached.list.length) {
+      state.games[k] = cached.list;
+      if (Date.now() - cached.t > CACHE_HOURS * 3600e3 && !refreshing[k]) {
+        refreshing[k] = 1; // stale: show the saved list now, quietly refresh it
+        fetchList(k).then(function (l) { if (l.length) { state.games[k] = l; render(); } }).catch(function () {});
+      }
+      return;
+    }
+    state.games[k] = await fetchList(k);
+  }
+
+  var refreshing = {};
+  async function fetchList(k) {
+    var cachedOld = await cacheGet('games_' + k);
+    var id = state.catIds[k];
+    if (!id) return cachedOld && cachedOld.list ? cachedOld.list : [];
+    var showSt = function () { return !refreshing[k] && (state.platform === k || state.platform === 'all'); };
+    if (showSt()) setStatus('Loading the ' + label(k) + ' list…');
+    var seen = {}, out = [];
+    var pages = ['/view.php?cat_id=' + id + '&view=&limit=9999'], done = {};
+    while (pages.length && Object.keys(done).length < 80) {
+      var p = pages.shift();
+      if (done[p]) continue; done[p] = 1;
+      var r = await getDoc(p);
+      r.doc.querySelectorAll('a[href*="game_id="]').forEach(function (a) {
+        var m = /game_id=(\d+)/.exec(a.getAttribute('href'));
+        var t = clean(a.textContent);
+        if (m && t && !seen[m[1]] && !/^(download|view|more|next|prev)/i.test(t)) { seen[m[1]] = 1; out.push({ id: m[1], t: t, p: k }); }
+      });
+      r.doc.querySelectorAll('a[href*="cat_id=' + id + '"]').forEach(function (a) {
+        var h = a.getAttribute('href');
+        if (/page=|start=|letter=/.test(h)) {
+          var u = new URL(h, r.url); var rel = u.pathname + u.search;
+          if (!done[rel]) pages.push(rel);
+        }
+      });
+      if (showSt()) setStatus('Loading the ' + label(k) + ' list… ' + out.length + ' games');
+    }
+    out.sort(function (a, b) { return a.t.localeCompare(b.t); });
+    if (out.length) cachePut('games_' + k, { t: Date.now(), list: out });
+    return out;
+  }
+
+  function currentList() {
+    var keys = state.platform === 'all' ? PLATFORMS.map(function (p) { return p.key; }) : [state.platform];
+    var out = [];
+    keys.forEach(function (k) { (state.games[k] || []).forEach(function (g) { out.push(g); }); });
+    if (state.onlyOffline) out = out.filter(offlineGame);
+    var q = clean(state.query).toLowerCase();
+    if (q) {
+      var words = q.split(' ');
+      out = out.filter(function (g) { var t = g.t.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+    }
+    if (state.platform === 'all') out.sort(function (a, b) { return a.t.localeCompare(b.t); });
+    return out;
+  }
+
+  function render() {
+    var list = currentList();
+    ui.grid.innerHTML = '';
+    var needSave = OFFLINE ? [] : list.filter(function (g) { return !offlineGame(g); });
+    if (!OFFLINE && state.query && needSave.length && needSave.length <= 40) {
+      ui.bulk.textContent = '📦 Save these ' + needSave.length + ' for offline';
+      ui.bulk.classList.remove('hidden');
+    } else ui.bulk.classList.add('hidden');
+    if (!list.length) {
+      var loading = (state.platform === 'all' ? PLATFORMS.some(function (p) { return !state.games[p.key]; }) : !state.games[state.platform]);
+      var msg = loading ? 'Loading…' : (state.onlyOffline && !Object.keys(state.offlineIdx).length)
+        ? 'Nothing saved for offline yet. When you\'re online, every cover you download is also kept here as a small copy (under 1 MB), or use "Save for offline".'
+        : 'No games match that search.';
+      ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: msg })]));
+      ui.more.style.display = 'none';
+      if (!loading) setStatus('0 games');
+      return;
+    }
+    setStatus(list.length.toLocaleString() + ' game' + (list.length === 1 ? '' : 's') + (state.query ? ' found' : ''));
+    var frag = document.createDocumentFragment();
+    list.slice(0, state.shown).forEach(function (g) {
+      var p = PLATFORMS.find(function (x) { return x.key === g.p; });
+      var off = offlineGame(g);
+      frag.appendChild(el('button', { class: 'card' + (OFFLINE && !off ? ' dim' : ''), onclick: function () { openGame(g); }, onmouseenter: function () { prefetchGame(g); } }, [
+        el('span', { class: 'row' }, [el('span', { class: 'plat', style: 'background:' + p.color, text: p.label }),
+          off ? el('span', { class: 'okoff', title: 'Saved for offline', text: '✓ offline' }) : null]),
+        el('span', { class: 'title', text: g.t })
+      ]));
+    });
+    ui.grid.appendChild(frag);
+    ui.more.style.display = list.length > state.shown ? 'block' : 'none';
+  }
+
+  function setStatus(s) { ui.status.textContent = s; }
+  function offlineImg(file, alt) {
+    var im = el('img', { alt: alt || '', class: 'loading' });
+    if (native('cgOfflineRead')) window.cgOfflineRead(file).then(function (b64) { im.src = 'data:image/jpeg;base64,' + b64; im.classList.remove('loading'); }).catch(function () {});
+    return im;
+  }
+
+  // Start loading a game's page + preview as soon as the mouse hovers it, so the click feels instant.
+  var hoverTimer;
+  function prefetchGame(g) {
+    if (OFFLINE) return;
+    clearTimeout(hoverTimer);
+    hoverTimer = setTimeout(function () {
+      getMainCovers(g.id).then(function (m) { m.covers.slice(0, 2).forEach(function (c) { if (c.img) thumbSrc(c.img); }); }).catch(function () {});
+    }, 120);
+  }
+
+  /* ---------- game panel ---------- */
+  function closePanel() { ui.panel.classList.add('hidden'); ui.panel.innerHTML = ''; }
+
+  async function openGame(g) {
+    ui.panel.classList.remove('hidden');
+    ui.panel.innerHTML = '';
+    var box = el('div', { class: 'box' });
+    var body = el('div', { class: 'covers' }, [el('p', { class: 'muted', text: 'Loading covers…' })]);
+    var foot = el('div', { class: 'boxfoot' });
+    box.append(
+      el('div', { class: 'boxhead' }, [
+        el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: label(g.p) + (OFFLINE ? ' · offline copy (compressed)' : '') })]),
+        el('button', { class: 'x', text: '✕', onclick: closePanel })
+      ]), body, foot);
+    ui.panel.appendChild(box);
+    ui.panel.onclick = function (e) { if (e.target === ui.panel) closePanel(); };
+
+    if (OFFLINE) {
+      var off = offlineGame(g);
+      body.innerHTML = '';
+      if (!off || !off.covers.length) {
+        body.appendChild(el('p', { class: 'muted', text: 'This one wasn\'t saved for offline. Go online to download it.' }));
+        return;
+      }
+      var wrapO = el('div', { class: 'cwrap' });
+      off.covers.forEach(function (c, i) {
+        var isPdf = /\.pdf$/i.test(c.file);
+        wrapO.appendChild(el('div', { class: 'cover' }, [
+          isPdf ? el('div', { class: 'noimg', text: 'PDF cover' }) : offlineImg(c.file, g.t),
+          el('div', { class: 'clabel', text: c.label || ('Cover ' + (i + 1)) }),
+          isPdf ? null : el('button', { class: 'ghost', text: '✂ Cut logos / use in cover maker', onclick: async function () {
+            try { var b64 = await window.cgOfflineRead(c.file); closePanel(); window.__cgDesigner.cutFrom('data:image/jpeg;base64,' + b64, g.t); }
+            catch (e) { toast('Could not open: ' + e); }
+          } }),
+          el('button', { class: 'big', text: '⬇ Save to my PC', onclick: async function () {
+            try {
+              var p = await window.cgOfflineExport(c.file, label(g.p), safeName(g.t) + (off.covers.length > 1 ? ' (' + (i + 1) + ')' : ''));
+              toast('Saved ✔  ' + p, p);
+            } catch (e) { toast('Could not save: ' + e); }
+          } })
+        ]));
+      });
+      body.appendChild(wrapO);
+      return;
+    }
+
+    foot.append(
+      el('button', { class: 'big', text: '🎨 Use this game in the cover maker', onclick: function () { closePanel(); window.__cgDesigner.openWithGame(g); } }),
+      el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
+
+    try {
+      var main = await getMainCovers(g.id);
+      var covers = main.covers.slice();
+      body.innerHTML = '';
+      if (!covers.length && !main.alt.length) {
+        body.appendChild(el('p', { class: 'muted', text: 'No downloadable cover found on this page. Try "View on The Cover Project".' }));
+        return;
+      }
+      var actions = el('div', { class: 'actions' });
+      var allBtn = el('button', { class: 'big', text: 'Download all', onclick: function () {
+        covers.reduce(function (pr, c, i) { return pr.then(function () { return download(c, g, i, covers.length); }); }, Promise.resolve());
+      } });
+      actions.appendChild(allBtn);
+      var offBtn = el('button', { class: 'ghost', text: offlineGame(g) ? '✓ Saved for offline' : '📦 Save for offline', onclick: async function () {
+        offBtn.disabled = true; offBtn.textContent = 'Saving…';
+        var ok = 0;
+        for (var i = 0; i < covers.length; i++) { if (await saveOffline(covers[i], g, i)) ok++; }
+        offBtn.textContent = ok ? '✓ Saved for offline' : 'Could not save';
+        offBtn.disabled = false; render();
+      } });
+      actions.appendChild(offBtn);
+      body.appendChild(actions);
+      var wrap = el('div', { class: 'cwrap' });
+      body.appendChild(wrap);
+      function card(c, i) {
+        wrap.appendChild(el('div', { class: 'cover' }, [
+          c.img ? thumbImg(c.img, g.t) : el('div', { class: 'noimg', text: 'Preview unavailable' }),
+          el('div', { class: 'clabel', text: c.label || ('Cover ' + (i + 1)) }),
+          el('button', { class: 'ghost', text: '✂ Cut logos / use in cover maker', onclick: async function (e) {
+            var b = e.currentTarget; b.textContent = 'Opening…';
+            try {
+              var f = await fetchCoverObj(c);
+              if (f.ext === 'pdf') throw new Error('this cover is a PDF');
+              closePanel(); window.__cgDesigner.cutFrom(URL.createObjectURL(f.blob), g.t);
+            } catch (err) { b.textContent = '✂ Cut logos / use in cover maker'; toast('Could not open: ' + err.message); }
+          } }),
+          el('button', { class: 'big', text: '⬇ Download', onclick: function () { download(c, g, i, covers.length); } })
+        ]));
+      }
+      covers.forEach(card);
+      allBtn.textContent = 'Download all ' + covers.length;
+      if (main.alt.length) {
+        var more = el('p', { class: 'muted', text: 'Loading other covers…' });
+        body.appendChild(more);
+        getCovers(g.id).then(function (all) {
+          more.remove();
+          all.forEach(function (c) { if (!covers.some(function (x) { return x.url === c.url; })) { covers.push(c); card(c, covers.length - 1); } });
+          allBtn.textContent = 'Download all ' + covers.length;
+        }, function () { more.textContent = 'Could not load the other covers.'; });
+      }
+    } catch (e) {
+      body.innerHTML = '';
+      if (e.verify) { body.appendChild(el('button', { class: 'big', text: 'Do the site check', onclick: function () { location.href = '/?cgverify=' + Date.now(); } })); return; }
+      body.appendChild(el('p', { class: 'muted', text: 'Could not load covers: ' + e.message }));
+    }
+  }
+
+  // Pull "Format / Region / Case Type" out of The Cover Project's cover details text.
+  function detailsLabel(text) {
+    text = clean(text);
+    var f = /Format:\s*([A-Z][A-Z\-]*)/.exec(text), r = /Region:\s*(.+?)(?=\s*(Case Type:|This cover|Download|$))/.exec(text),
+        c = /Case Type:\s*(.+?)(?=\s*(This cover|Download|Recent|$))/.exec(text), d = /Description:\s*(.+?)(?=\s*Format:)/.exec(text);
+    var parts = [];
+    if (d && d[1].length < 40) parts.push(d[1]);
+    if (f) parts.push(f[1]);
+    if (r && r[1].length < 40) parts.push(r[1]);
+    if (c && c[1].length < 40) parts.push(c[1]);
+    return parts.join(' · ');
+  }
+  function fileFromHref(href) { var m = /[?&]file=([^&#]+)/.exec(href || ''); return m ? decodeURIComponent(m[1]) : null; }
+
+  function parseCovers(doc, base) {
+    var res = [];
+    var pageLabel = detailsLabel(doc.body ? doc.body.textContent : '');
+    var links = doc.querySelectorAll('a[href*="download_cover"]');
+    links.forEach(function (a) {
+      var href = a.getAttribute('href');
+      var url = abs(href, base);
+      if (!url || res.some(function (r) { return r.url === url; })) return;
+      var img = null, labelText = '';
+      var node = a;
+      for (var i = 0; i < 6 && node && node.parentElement; i++) {
+        node = node.parentElement;
+        if (node.querySelectorAll('a[href*="download_cover"]').length > 1) break;
+        if (!img) {
+          var bestIm = null, bestScore = -1;
+          node.querySelectorAll('img').forEach(function (im) {
+            var s = im.getAttribute('src') || '';
+            if (/logo|banner|flag|icon|spacer|avatar|rating/i.test(s)) return;
+            var score = (/images\/covers\//i.test(s) ? 1e7 : 0) + (+im.getAttribute('width') || 100) * (+im.getAttribute('height') || 100);
+            if (score > bestScore) { bestScore = score; bestIm = s; }
+          });
+          if (bestIm) img = abs(bestIm, base);
+        }
+        if (!labelText) labelText = detailsLabel(node.textContent || '');
+      }
+      var file = fileFromHref(href);
+      if (!img && file) img = abs('/images/covers/' + file.replace(/\.[a-z0-9]+$/i, '') + '_thumb.jpg', base);
+      // the full picture usually sits right next to its _thumb in the image folder (fast, cached)
+      var direct = file ? abs('/images/covers/' + file, base) : (img && /_thumb\.(jpe?g|png)/i.test(img) ? img.replace(/_thumb(\.[a-z]+)/i, '$1') : null);
+      res.push({ url: url, img: img, direct: direct, label: labelText || (links.length === 1 ? pageLabel : '') });
+    });
+    if (res.length === 1 && !res[0].img) {
+      var big = findIn(doc.querySelectorAll('img'), function (im) {
+        var s = im.getAttribute('src') || ''; return /images\/covers\/|cover|thumb/i.test(s) && !/logo|banner/i.test(s);
+      });
+      if (big) res[0].img = abs(big.getAttribute('src'), base);
+    }
+    return res;
+  }
+
+  var coversCache = {}, mainCache = {};
+  async function getMainCovers(gameId) {
+    if (mainCache[gameId]) return mainCache[gameId];
+    var r = await getDoc('/view.php?game_id=' + gameId);
+    var pc = parseCovers(r.doc, r.url);
+    dlog('COVERS on game page', gameId, pc.map(function (c) { return { url: c.url, img: c.img, direct: c.direct, label: c.label }; }));
+    var links = Array.prototype.slice.call(r.doc.querySelectorAll('a[href]')).map(function (x) { return x.getAttribute('href'); }).filter(function (h) { return /cover|download|\.jpe?g|\.png|\.pdf/i.test(h); }).slice(0, 40);
+    var imgs = Array.prototype.slice.call(r.doc.querySelectorAll('img[src]')).map(function (x) { return x.getAttribute('src'); }).slice(0, 30);
+    dlog('links:', links); dlog('imgs:', imgs);
+    var dl = findIn(r.doc.querySelectorAll('div,td,table,section'), function (n) { return /Case Type/.test(n.textContent || '') && n.querySelectorAll('a').length < 15; });
+    if (dl) dlog('DETAILS HTML:', dl.outerHTML.slice(0, 3000));
+    var alt = {};
+    r.doc.querySelectorAll('a[href*="cover_id="]').forEach(function (a) {
+      var h = a.getAttribute('href');
+      if (/download_cover/.test(h)) return;
+      var u = abs(h, r.url); if (u) alt[u] = 1;
+    });
+    return (mainCache[gameId] = { covers: parseCovers(r.doc, r.url), alt: Object.keys(alt).slice(0, 12) });
+  }
+  async function getCovers(gameId) {
+    if (coversCache[gameId]) return coversCache[gameId];
+    var m = await getMainCovers(gameId);
+    var covers = m.covers.slice();
+    // fetch the other regions' pages all at once instead of one by one
+    var more = await Promise.all(m.alt.map(function (u) {
+      return getDoc(u).then(function (r2) { return parseCovers(r2.doc, r2.url); }, function (e) { if (e.verify) throw e; return []; });
+    }));
+    more.forEach(function (list) { list.forEach(function (c) { if (!covers.some(function (x) { return x.url === c.url; })) covers.push(c); }); });
+    return (coversCache[gameId] = covers);
+  }
+
+  /* ---------- download + offline copies ---------- */
+  function safeName(s) { return clean(s).replace(/[<>:"\/\\|?*\u0000-\u001f]/g, '').replace(/\.+$/, '').slice(0, 120) || 'cover'; }
+
+  function blobToB64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(String(fr.result).split(',')[1]); };
+      fr.onerror = rej; fr.readAsDataURL(blob);
+    });
+  }
+  async function saveBlobNative(folder, name, blob) {
+    if (!native('cgSave')) throw new Error('no native save');
+    return window.cgSave(folder, name, await blobToB64(blob));
+  }
+
+  function extOf(ct, name) {
+    var m = name && /\.(jpe?g|png|gif|webp|pdf)(\?|$)/i.exec(name);
+    if (m) return m[1].toLowerCase().replace('jpeg', 'jpg');
+    ct = (ct || '').toLowerCase();
+    return /png/.test(ct) ? 'png' : /pdf/.test(ct) ? 'pdf' : /gif/.test(ct) ? 'gif' : /webp/.test(ct) ? 'webp' : 'jpg';
+  }
+  function b64ToBlob(b64, type) {
+    var bin = atob(b64), n = bin.length, u = new Uint8Array(n);
+    for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
+    return new Blob([u], { type: type || 'application/octet-stream' });
+  }
+  function crossSite(u) { try { return new URL(u, location.href).host !== location.host; } catch (e) { return false; } }
+  async function viaNative(url) {
+    if (!native('cgHttpGet')) throw new Error('blocked');
+    var r;
+    try { r = await window.cgHttpGet(url); } catch (e) { dlog('NATIVE FAIL', url, String(e)); throw e; }
+    dlog('NATIVE OK', url, r.type);
+    return { blob: b64ToBlob(r.b64, r.type), ext: extOf(r.type, r.final) };
+  }
+  // Find the real file on an in-between "your download" page.
+  function fileLinkIn(doc, base) {
+    var meta = doc.querySelector('meta[http-equiv="refresh" i]');
+    if (meta) { var m = /url=(.+)$/i.exec(meta.getAttribute('content') || ''); if (m) return abs(m[1].replace(/['"]/g, ''), base); }
+    var a = findIn(doc.querySelectorAll('a[href]'), function (x) { return /\.(jpe?g|png|pdf|gif|webp)(\?|$)/i.test(x.getAttribute('href')); });
+    if (a) return abs(a.getAttribute('href'), base);
+    var imgs = filterIn(doc.querySelectorAll('img[src]'), function (x) { return !/logo|banner|icon|spacer|avatar/i.test(x.getAttribute('src')); });
+    if (imgs.length) return abs(imgs[0].getAttribute('src'), base);
+    return null;
+  }
+  async function fetchCoverObj(cover) {
+    dlog('GET COVER', cover);
+    if (cover.direct && crossSite(cover.direct)) { try { return await viaNative(cover.direct); } catch (e) {} }
+    if (cover.direct && !crossSite(cover.direct)) {
+      try {
+        var r = await tfetch(cover.direct, 25000);
+        var ct = (r.headers.get('content-type') || '').toLowerCase();
+        if (r.ok && /image|pdf|octet/.test(ct)) return { blob: await r.blob(), ext: extOf(ct, cover.direct) };
+      } catch (e) {}
+    }
+    return fetchCover(cover.url);
+  }
+  async function fetchCover(url, depth) {
+    if (crossSite(url)) return viaNative(url);
+    var r;
+    try { r = await tfetch(url, 60000); }
+    catch (e) { dlog('FETCH FAIL', url, String(e)); return viaNative(url); } // cross-site redirect blocked → download it natively
+    dlog('FETCH', url, '->', r.status, r.url, r.headers.get('content-type'));
+    if (!r.ok) { try { var bt = await r.clone().text(); dlog('BODY', bt.slice(0, 1500).replace(/\s+/g, ' ')); } catch (e) {} }
+    if (!r.ok) { if (r.status === 403 || r.status === 404) return viaNative(url); throw new Error('HTTP ' + r.status); }
+    var ct = (r.headers.get('content-type') || '').toLowerCase();
+    if (ct.indexOf('text/html') >= 0) {
+      var doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+      if (/just a moment|attention required/i.test(doc.title || '')) { var ve = new Error('verify'); ve.verify = true; throw ve; }
+      var next = !depth && fileLinkIn(doc, r.url || url);
+      if (next) return fetchCover(next, 1);
+      throw new Error('the site sent a page instead of the cover');
+    }
+    var cd = r.headers.get('content-disposition') || '';
+    var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    return { blob: await r.blob(), ext: extOf(ct, m ? decodeURIComponent(m[1]) : r.url) };
+  }
+
+  // Squeeze an image under ~0.9 MB as a JPEG (keeps it printable-ish, saves tons of space)
+  async function compress(blob) {
+    if (blob.size <= OFFLINE_MAX_BYTES && /jpe?g/.test(blob.type)) return { blob: blob, ext: 'jpg' };
+    var bmp = await createImageBitmap(blob);
+    var scale = Math.min(1, 2400 / Math.max(bmp.width, bmp.height)), out = null, q = 0.82;
+    for (var tries = 0; tries < 3; tries++) {
+      var c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+      var ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(bmp, 0, 0, c.width, c.height);
+      out = await new Promise(function (res) { c.toBlob(res, 'image/jpeg', q); });
+      if (out && out.size <= OFFLINE_MAX_BYTES) break;
+      scale *= Math.sqrt(OFFLINE_MAX_BYTES / out.size) * 0.92; q = 0.78;
+    }
+    if (bmp.close) bmp.close();
+    return { blob: out, ext: 'jpg' };
+  }
+
+  // Do heavy work only when the app is idle, one job at a time.
+  var idleQueue = [], idleBusy = false;
+  function whenIdle(job) {
+    idleQueue.push(job);
+    if (idleBusy) return;
+    idleBusy = true;
+    (function next() {
+      var j = idleQueue.shift();
+      if (!j) { idleBusy = false; return; }
+      (window.requestIdleCallback || setTimeout)(function () { Promise.resolve().then(j).catch(function () {}).then(next); });
+    })();
+  }
+
+  async function storeOffline(file, cover, g, i) {
+    if (!native('cgOfflineStore')) return false;
+    var small;
+    if (file.ext === 'pdf') { if (file.blob.size > 1.5 * 1024 * 1024) return false; small = file; }
+    else small = await compress(file.blob);
+    await window.cgOfflineStore(label(g.p), g.id, g.t, cover.label || ('Cover ' + (i + 1)), String(i), small.ext, await blobToB64(small.blob));
+    return true;
+  }
+
+  async function saveOffline(cover, g, i) {
+    try { var f = await fetchCoverObj(cover); var ok = await storeOffline(f, cover, g, i); await refreshOfflineIdx(); return ok; }
+    catch (e) { return false; }
+  }
+
+  async function download(cover, g, i, total) {
+    var base = safeName(g.t) + (total > 1 ? ' (' + (i + 1) + ')' : '');
+    try {
+      if (!native('cgSave')) throw new Error('no native save');
+      toast('Downloading ' + g.t + '…');
+      var f = await fetchCoverObj(cover);
+      var saved = await window.cgSave(label(g.p), base + '.' + f.ext, await blobToB64(f.blob));
+      toast('Saved ✔  ' + saved, saved);
+      whenIdle(function () { return storeOffline(f, cover, g, i).then(refreshOfflineIdx).then(render); });
+    } catch (err) {
+      var a = document.createElement('a');
+      a.href = cover.url; a.download = base; a.rel = 'noopener'; a.setAttribute('data-cg', '1');
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Downloading with the browser (check your Downloads folder)');
+    }
+  }
+
+  async function bulkSave() {
+    var list = currentList().filter(function (g) { return !offlineGame(g); }).slice(0, 40);
+    ui.bulk.disabled = true;
+    var n = 0;
+    for (var g of list) {
+      ui.bulk.textContent = 'Saving ' + (++n) + ' / ' + list.length + '…';
+      try {
+        var covers = await getCovers(g.id);
+        for (var i = 0; i < covers.length; i++) await saveOffline(covers[i], g, i);
+      } catch (e) { if (e.verify) { needVerify(); break; } }
+      await new Promise(function (r) { setTimeout(r, 1200); }); // go easy on their server
+    }
+    ui.bulk.disabled = false;
+    await refreshOfflineIdx(); render();
+    toast('Saved ' + n + ' games for offline');
+  }
+
+  function openExternal(u) {
+    if (native('cgOpenURL')) window.cgOpenURL(u); else window.open(u, '_blank');
+  }
+
+  var imgCache = {};
+  // Cover previews: memory → saved on disk → network (then saved for next time).
+  var thumbMem = {};
+  function thumbKey(u) { var h = 0; for (var i = 0; i < u.length; i++) h = (h * 31 + u.charCodeAt(i)) | 0; return 'thumb_' + (h >>> 0).toString(36); }
+  function thumbSrc(u) {
+    if (!u) return Promise.resolve(null);
+    if (thumbMem[u]) return thumbMem[u];
+    return (thumbMem[u] = (async function () {
+      if (native('cgCacheGet')) { try { var v = await window.cgCacheGet(thumbKey(u)); if (v) return JSON.parse(v); } catch (e) {} }
+      var b;
+      if (crossSite(u)) b = (await viaNative(u)).blob;
+      else { var r = await tfetch(u, 20000); if (!r.ok) throw new Error('HTTP ' + r.status); b = await r.blob(); }
+      var data = await new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsDataURL(b); });
+      if (native('cgCachePut') && data.length < 600000) window.cgCachePut(thumbKey(u), JSON.stringify(data)).catch(function () {});
+      return data;
+    })().catch(function () { delete thumbMem[u]; return crossSite(u) ? null : u; }));
+  }
+  window.__cgThumb = thumbSrc;
+  function thumbImg(u, alt) {
+    var im = el('img', { alt: alt || '', class: 'loading' });
+    thumbSrc(u).then(function (src) { if (src) { im.src = src; im.onload = function () { im.classList.remove('loading'); }; } });
+    return im;
+  }
+  async function selfTest(btn) {
+    DIAG.length = 0;
+    if (btn) { btn.disabled = true; btn.textContent = 'Testing…'; }
+    dlog('self test', navigator.userAgent, location.href, 'offline=' + OFFLINE, 'catIds=' + JSON.stringify(state.catIds));
+    try {
+      var k = state.catIds.wii ? 'wii' : Object.keys(state.catIds)[0];
+      await loadGames(k);
+      var list = state.games[k] || [];
+      dlog('list', k, 'games=' + list.length, list.slice(0, 2));
+      for (var i = 0; i < Math.min(2, list.length); i++) {
+        var g = list[Math.floor(Math.random() * Math.min(list.length, 200))];
+        dlog('--- game', g);
+        delete mainCache[g.id]; delete coversCache[g.id];
+        var m = await getMainCovers(g.id);
+        var all = m.covers.length ? m.covers : await getCovers(g.id);
+        if (!all.length) { dlog('no covers found'); continue; }
+        try { var f = await fetchCoverObj(all[0]); dlog('COVER OK', f.ext, f.blob.size, f.blob.type); }
+        catch (e) { dlog('COVER FAILED', String(e && e.message || e)); }
+        if (all[0].img) { try { var t = await thumbSrc(all[0].img); dlog('THUMB', t ? String(t).slice(0, 30) : 'none'); } catch (e) { dlog('THUMB FAILED', String(e)); } }
+      }
+      // Logo check: 3 real covers per console → save cover + cut strip + cut logo so they can be inspected
+      var T = window.__cgDesigner && window.__cgDesigner._t;
+      if (T && native('cgSave')) {
+        var looks = T.LOOKS.filter(function (L) { return L.lib && L.layout !== 'none'; });
+        for (var li = 0; li < looks.length; li++) {
+          var L = looks[li];
+          if (btn) btn.textContent = 'Checking ' + L.name + '…';
+          await loadGames(L.lib).catch(function () {});
+          var gl = state.games[L.lib] || [];
+          for (var n = 0; n < 3 && gl.length; n++) {
+            var gg = gl[Math.floor(Math.random() * gl.length)];
+            try {
+              var mm = await getMainCovers(gg.id);
+              if (!mm.covers.length) { dlog('CHECK', L.key, gg.t, 'no covers'); continue; }
+              var ff = await fetchCoverObj(mm.covers[0]);
+              if (ff.ext === 'pdf') { dlog('CHECK', L.key, gg.t, 'pdf'); continue; }
+              var im = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = URL.createObjectURL(ff.blob); });
+              dlog('ORIGINAL SIZE', L.key, im.naturalWidth + 'x' + im.naturalHeight, Math.round(ff.blob.size / 1024) + 'KB', mm.covers[0].direct || mm.covers[0].url);
+              await window.cgSave('_check', L.key + '_' + n + '_cover.jpg', await blobToB64(ff.blob));
+              var st = T.cropBanner(im, L.layout, L.key);
+              if (st) {
+                await window.cgSave('_check', L.key + '_' + n + '_strip.png', st.toDataURL('image/png').split(',')[1]);
+                var lg = T.consoleLogo(st, L);
+                await window.cgSave('_check', L.key + '_' + n + '_logo.png', lg.toDataURL('image/png').split(',')[1]);
+              }
+              dlog('CHECK', L.key, gg.t, im.naturalWidth + 'x' + im.naturalHeight, st ? 'strip ' + st.width + 'x' + st.height : 'NO STRIP');
+            } catch (e) { dlog('CHECK FAIL', L.key, gg.t, String(e && e.message || e)); }
+          }
+        }
+      }
+    } catch (e) { dlog('TEST ERROR', String(e && e.stack || e)); }
+    var text = DIAG.join('\n');
+    try { var p = await window.cgSaveText('cover-grabber-report.txt', text); toast('Report saved: ' + p, p); }
+    catch (e) { try { await navigator.clipboard.writeText(text); toast('Report copied - paste it to Claude'); } catch (e2) { toast('Could not save the report: ' + e); } }
+    if (btn) { btn.disabled = false; btn.textContent = '🩺 Test connection'; }
+  }
+  window.__cgSelfTest = selfTest;
+
+  /* ---------- library API for the cover maker ---------- */
+  window.__cgLib = {
+    offline: OFFLINE,
+    label: label,
+    platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
+    color: function (k) { var p = PLATFORMS.find(function (x) { return x.key === k; }); return p ? p.color : '#888'; },
+    search: async function (q, progress, only) {
+      var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
+      var need = plats.filter(function (p) { return !state.games[p.key]; });
+      if (need.length && progress) progress('Loading ' + need.map(function (p) { return p.label; }).join(', ') + ' games…');
+      await Promise.all(need.map(function (p) {
+        return loadGames(p.key).catch(function (e) { if (e.verify) throw e; state.games[p.key] = state.games[p.key] || []; });
+      }));
+      var words = clean(q).toLowerCase().split(' ').filter(Boolean);
+      var all = [];
+      plats.forEach(function (p) { (state.games[p.key] || []).forEach(function (g) { all.push(g); }); });
+      if (OFFLINE) all = all.filter(offlineGame);
+      var res = all.filter(function (g) { var t = g.t.toLowerCase(); return words.every(function (w) { return t.indexOf(w) >= 0; }); });
+      var ql = clean(q).toLowerCase();
+      res.sort(function (a, b) {
+        var as = a.t.toLowerCase().indexOf(ql) === 0 ? 0 : 1, bs = b.t.toLowerCase().indexOf(ql) === 0 ? 0 : 1;
+        return as - bs || a.t.length - b.t.length || a.t.localeCompare(b.t);
+      });
+      res.slice(0, 3).forEach(function (g) { if (!OFFLINE) getMainCovers(g.id).catch(function () {}); });
+      return res.slice(0, 40);
+    },
+    listFor: async function (k) {
+      if (!state.games[k]) { try { await loadGames(k); } catch (e) { if (e.verify) throw e; } }
+      var l = state.games[k] || [];
+      return OFFLINE ? l.filter(offlineGame) : l;
+    },
+    covers: async function (g, fast) {
+      if (OFFLINE) {
+        var off = offlineGame(g);
+        return off ? off.covers.filter(function (c) { return !/\.pdf$/i.test(c.file); }).map(function (c) { return { file: c.file, label: c.label }; }) : [];
+      }
+      if (fast) { var m = await getMainCovers(g.id); return m.covers.length ? m.covers : getCovers(g.id); }
+      return getCovers(g.id);
+    },
+    prefetch: function (g) { if (!OFFLINE) getMainCovers(g.id).then(function (m) { var c = m.covers[0]; if (c && c.img) thumbSrc(c.img); }).catch(function () {}); },
+    moreCount: function (g) { var m = mainCache[g.id]; return m ? m.alt.length : 0; },
+    image: async function (cover, g, i) {
+      if (cover.file) return 'data:image/jpeg;base64,' + await window.cgOfflineRead(cover.file);
+      if (imgCache[cover.url]) return imgCache[cover.url];
+      // already saved for offline? use the local copy - instant
+      var off = OFFLINE ? offlineGame(g) : null; // online: always use the full-size original
+      if (off && off.covers[i] && !/\.pdf$/i.test(off.covers[i].file) && native('cgOfflineRead')) {
+        try { return (imgCache[cover.url] = 'data:image/jpeg;base64,' + await window.cgOfflineRead(off.covers[i].file)); } catch (e) {}
+      }
+      var f = await fetchCoverObj(cover);
+      if (f.ext === 'pdf') throw new Error('that cover is a PDF');
+      whenIdle(function () { return storeOffline(f, cover, g, i).then(refreshOfflineIdx); });
+      return (imgCache[cover.url] = URL.createObjectURL(f.blob));
+    }
+  };
+
+  var toastTimer;
+  function toast(msg, path) {
+    ui.toast.innerHTML = '';
+    ui.toast.appendChild(el('span', { text: msg }));
+    if (path && native('cgOpenFolder')) ui.toast.appendChild(el('button', { class: 'ghost sm', text: 'Show', onclick: function () { window.cgOpenFolder(path); } }));
+    ui.toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { ui.toast.classList.remove('on'); }, 5000);
+  }
+
+  var CSS = [
+    ':root{color-scheme:dark}',
+    '*{box-sizing:border-box}',
+    'html,body{margin:0;background:#15131c;color:#f2f0f7;font:14px/1.4 "Segoe UI",system-ui,sans-serif;height:100%}',
+    '.hidden{display:none!important}',
+    '*{scrollbar-width:thin;scrollbar-color:#ffd23f #1a1722}',
+    '::-webkit-scrollbar{width:10px;height:10px}',
+    '::-webkit-scrollbar-track{background:#15131c}',
+    '::-webkit-scrollbar-thumb{background:linear-gradient(#ffd23f,#ffb703);border-radius:10px;border:2px solid #15131c}',
+    '::-webkit-scrollbar-thumb:hover{background:#ffe066}',
+    '::-webkit-scrollbar-corner{background:#15131c}',
+    '.cg{display:flex;flex-direction:column;min-height:100vh}',
+    'header{display:flex;align-items:center;gap:12px;padding:14px 22px;background:linear-gradient(90deg,#ffcf1f,#ffb703);color:#1d1a24;position:sticky;top:0;z-index:5;box-shadow:0 4px 18px #0006}',
+    '.brand{display:flex;align-items:center;gap:12px;min-width:240px}',
+    '.logo{width:46px;height:46px;background:url(__ICON__) center/contain no-repeat}',
+    '.name{font-weight:800;font-size:20px;letter-spacing:-.3px;display:flex;align-items:center;gap:8px}',
+    '.badge{font-size:10px;background:#1d1a24;color:#ffd23f;padding:2px 7px;border-radius:6px;letter-spacing:.5px}',
+    '.tag{font-size:12px;opacity:.75}',
+    '.search{flex:1;min-width:120px;font:inherit;font-size:16px;padding:11px 16px;border-radius:12px;border:2px solid #1d1a2422;background:#fffbea;color:#1d1a24;outline:none}',
+    '.search:focus{border-color:#1d1a24}',
+    'button{font:inherit;cursor:pointer}',
+    'button:disabled{opacity:.6;cursor:default}',
+    '.ghost{background:#1d1a24;color:#ffd23f;border:0;border-radius:10px;padding:10px 14px;font-weight:600;white-space:nowrap}',
+    '.ghost.sm{padding:4px 10px;margin-left:10px}',
+    '.ghost.sm2{padding:6px 12px;font-size:13px;background:#2a2636}',
+    '.chips{display:flex;gap:8px;padding:16px 22px 6px;flex-wrap:wrap}',
+    '.chip{display:flex;align-items:center;gap:8px;background:#221f2c;color:#ddd9e8;border:1px solid #34303f;border-radius:999px;padding:8px 16px;font-weight:600}',
+    '.chip i{width:10px;height:10px;border-radius:50%}',
+    '.chip.on{background:#ffd23f;color:#1d1a24;border-color:#ffd23f}',
+    '.bar{display:flex;align-items:center;gap:14px;padding:4px 24px;min-height:34px}',
+    '.status{color:#9d97ad;font-size:13px;flex:1}',
+    '.offtoggle{color:#9d97ad;font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer}',
+    '.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;padding:6px 22px 20px}',
+    '.card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;text-align:left;background:#211e2b;border:1px solid #2f2b3b;color:#f2f0f7;border-radius:12px;padding:12px 14px;min-height:78px;transition:.12s}',
+    '.card:hover{border-color:#ffd23f;transform:translateY(-2px);background:#282434}',
+    '.card.dim{opacity:.45}',
+    '.row{display:flex;gap:6px;align-items:center}',
+    '.plat{font-size:11px;font-weight:700;color:#111;padding:2px 8px;border-radius:6px}',
+    '.okoff{font-size:11px;font-weight:700;color:#ffd23f}',
+    '.title{font-weight:600}',
+    '.more{margin:0 auto 20px;background:#2a2636;color:#ffd23f;border:1px solid #3a3548;border-radius:10px;padding:10px 26px}',
+    '.empty{grid-column:1/-1;text-align:center;padding:60px 20px;color:#b7b1c6;max-width:640px;margin:0 auto}',
+    '.big{background:#ffd23f;color:#1d1a24;border:0;border-radius:10px;padding:10px 18px;font-weight:700}',
+    '.big:hover{background:#ffe066}',
+    'footer{margin-top:auto;padding:14px 22px;background:#100e16;color:#8e889e;font-size:12px;border-top:1px solid #241f2e;display:flex;gap:16px;align-items:center;justify-content:space-between}',
+    'footer a{color:#ffd23f}',
+    'footer .support{white-space:nowrap;font-weight:700;text-decoration:none;border:1px solid #ffd23f55;padding:6px 10px;border-radius:8px}',
+    '.panel{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:20;padding:30px}',
+    '.box{background:#1c1925;border:1px solid #34303f;border-radius:16px;width:min(1000px,100%);max-height:100%;display:flex;flex-direction:column;box-shadow:0 20px 60px #000a}',
+    '.boxhead,.boxfoot{display:flex;justify-content:space-between;align-items:center;padding:16px 20px;border-bottom:1px solid #2c2838}',
+    '.boxfoot{border-bottom:0;border-top:1px solid #2c2838}',
+    '.boxfoot:empty{display:none}',
+    '.gt{font-size:20px;font-weight:800}',
+    '.muted{color:#9d97ad}',
+    '.x{background:none;border:0;color:#ccc;font-size:20px}',
+    '.covers{padding:18px 20px;overflow:auto}',
+    '.actions{display:flex;gap:10px;margin-bottom:14px}',
+    '.cwrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px}',
+    '.cover{background:#14121b;border:1px solid #2c2838;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}',
+    '.cover img{width:100%;max-height:300px;min-height:120px;object-fit:contain;border-radius:6px;background:#0c0b10}',
+    '.cover img.loading{background:linear-gradient(90deg,#1a1722 25%,#2a2636 50%,#1a1722 75%) 0 0/200% 100%;animation:cgsh 1s linear infinite}',
+    '@keyframes cgsh{to{background-position:-200% 0}}',
+    '.noimg{height:160px;display:flex;align-items:center;justify-content:center;color:#6f6a7d;background:#0c0b10;border-radius:6px}',
+    '.clabel{font-size:12px;color:#b7b1c6}',
+    '.toast{position:fixed;left:50%;bottom:60px;transform:translate(-50%,30px);opacity:0;background:#ffd23f;color:#1d1a24;padding:10px 16px;border-radius:12px;font-weight:600;transition:.2s;z-index:60;max-width:80vw;display:flex;align-items:center;pointer-events:none}',
+    '.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}',
+    '@media (max-width:820px){header{flex-wrap:wrap;gap:8px;padding:10px 12px}.brand{min-width:0;flex:1}.search{order:5;flex-basis:100%}header .ghost{padding:8px 10px;font-size:12px}.chips{padding:10px 12px 4px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));padding:6px 12px 16px}.bar{padding:4px 12px;flex-wrap:wrap}.panel{padding:8px}.cwrap{grid-template-columns:1fr}footer{flex-direction:column;align-items:flex-start}}'
+  ].join('\n');
+})();

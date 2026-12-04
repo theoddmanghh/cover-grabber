@@ -1,0 +1,80 @@
+<p align="center"><img src="icon.png" width="128" alt="Cover Grabber icon"></p>
+
+# Cover Grabber
+
+A small Windows app for finding, downloading and remixing printable game covers from
+**[The Cover Project](https://www.thecoverproject.net)**, all in one window, with no Google searching.
+
+> All cover art comes from The Cover Project, made and shared for free by its community.
+> Cover Grabber is an unofficial fan tool and is not affiliated with The Cover Project.
+> Game artwork, logos and trademarks belong to their respective owners.
+> Please [support The Cover Project](https://www.thecoverproject.net).
+
+## Download
+
+Get everything from the [Releases](../../releases) page:
+
+| File | For | How to use |
+|---|---|---|
+| `Cover-Grabber.exe` | Windows 10/11 | Run it. It's unsigned, so if Windows warns you choose **More info → Run anyway**. Needs the Edge WebView2 runtime (built into Windows 11). |
+| `Cover-Grabber.apk` | Android 10+ | Open it on your phone and allow "install unknown apps" when asked. Covers save to **Downloads/Game Covers**. |
+| `Cover-Grabber-Extension.zip` | Chrome / Edge | Unzip, open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick the folder. Then click the extension's icon. |
+| `Cover-Maker.html` | Any browser | Just the cover maker as one web page (no cover downloading). |
+
+## Features
+
+**Cover browser**
+- Wii, Xbox 360, Xbox One, PS3, PS4, PS5, 3DS and DS, plus an "All" view, with instant search
+- Previews, region / format / case-type labels, one-click **Download** or **Download all**
+- Saves to `Downloads\Game Covers\<Console>\Game Name.jpg`
+- Ads and trackers blocked; game lists and previews cached for speed
+- **Offline library**: every cover you download is also kept as a small (<1 MB) copy, so it works without internet
+
+**Cover maker**
+- Pick the real **case** you own (DVD, Blu-ray, 3DS, DS, Switch, 4K UHD, slim/thick DVD, jewel case, disc label…), with real print sizes at 300 dpi and a full wrap (back + spine + front)
+- Pick a **console look**; its genuine strip and logo are copied from real covers on The Cover Project and placed exactly where that console puts them
+- Search any game and drop in its **logo**, **front**, **back**, **spine**, **console logo** or **real banner** in one click, or cut out any part yourself
+- Text, stickers, pictures (paste with Ctrl+V or drag and drop), barcode, undo/redo, snapping, autosave
+- Export **PNG** or a print-ready **PDF** at exact case size
+
+![Cover maker](docs/cover-maker.png)
+
+## How it works
+
+The app is a tiny Go program that opens The Cover Project inside a Microsoft Edge WebView2 window and replaces
+the page with its own interface (`app.js` and `designer.js`). It reads the site's normal pages the same way a
+browser does, so you can pass the site's own security check if it appears. Native helpers in `main.go` save
+files, block ads, keep the offline library and download images from the site's image server.
+
+`docs/logo-check.png` shows the automatic console strip and logo extraction tested against real covers.
+
+## Build it yourself
+
+You need [Go](https://go.dev) 1.21+ (any OS, it cross-compiles):
+
+```sh
+# 1. icon + version info
+cd tools/mkres && go mod tidy && go run . ../../icon.png ../../rsrc_windows_amd64.syso && cd ../..
+# 2. the exe
+go mod tidy
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o Cover-Grabber.exe .
+```
+
+GitHub Actions (`.github/workflows/build.yml`) builds the Windows exe, the Android APK, the browser extension and
+the HTML cover maker on every push. To publish a release, open **Actions → Build → Run workflow**, type a version
+such as `v1.0.0` and press **Run workflow**. It builds everything and attaches all four files to the release.
+
+## Project layout
+
+| File | What it is |
+|---|---|
+| `main.go` | Windows app: window, ad blocking, file saving, offline library, local offline page |
+| `app.js` | Cover browser UI that runs on top of The Cover Project |
+| `designer.js` | The cover maker |
+| `third_party/go-webview2` | Patched copy of [jchv/go-webview2](https://github.com/jchv/go-webview2) (MIT) |
+| `tools/mkres` | Embeds the icon and version info into the exe |
+| `android/` | Android app (WebView wrapper with the same helpers as the Windows app) |
+| `extension/` | Chrome / Edge extension (`shim.js` gives the app its helpers through extension APIs) |
+| `web/shell.html` | The single-page cover maker |
+| `tools/build-web.py` | Prepares the extension, the Android assets and the HTML cover maker |
+| `icon.png`, `make_icon.py` | The app icon (original artwork) and the script that drew it |

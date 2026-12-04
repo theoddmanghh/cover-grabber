@@ -1,0 +1,13 @@
+*.exe
+*.syso
+go.sum.bak
+android/.gradle/
+android/build/
+android/app/build/
+android/app/src/main/assets/
+extension/app.js
+extension/designer.js
+site/
+Cover-Maker.html
+*.apk
+*.zip

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cover Grabber - Cover Maker</title>
+<link rel="icon" href="__ICON__">
+<style>
+  html,body{margin:0;background:#121018;color:#f2f0f7;font:14px/1.4 "Segoe UI",system-ui,sans-serif;height:100%}
+  .toast{position:fixed;left:50%;bottom:40px;transform:translate(-50%,30px);opacity:0;background:#ffd23f;color:#1d1a24;padding:10px 16px;border-radius:12px;font-weight:600;transition:.2s;z-index:60;max-width:80vw}
+  .toast.on{opacity:1;transform:translate(-50%,0)}
+  .note{position:fixed;left:0;right:0;bottom:0;z-index:41;background:#100e16;color:#8e889e;font-size:12px;padding:6px 14px;border-top:1px solid #241f2e}
+  .note a{color:#ffd23f}
+  .hidden{display:none!important}
+</style></head>
+<body>
+<div class="toast" id="toast"></div>
+<div class="note">Cover maker (web version). For downloading covers and the automatic logos, get the
+<a href="https://github.com/theoddmanghh/cover-grabber/releases">Cover Grabber app or browser extension</a>.
+Covers come from <a href="https://www.thecoverproject.net">The Cover Project</a>. Unofficial fan tool.</div>
+<script>
+(function () {
+  // the small helpers the cover maker expects from the main app
+  window.__cgEl = function (tag, attrs, kids) {
+    var e = document.createElement(tag);
+    if (attrs) for (var k in attrs) {
+      if (k === 'class') e.className = attrs[k]; else if (k === 'text') e.textContent = attrs[k];
+      else if (k.slice(0, 2) === 'on') e.addEventListener(k.slice(2), attrs[k]); else e.setAttribute(k, attrs[k]);
+    }
+    (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+    return e;
+  };
+  var t;
+  window.__cgToast = function (msg) { var el = document.getElementById('toast'); el.textContent = msg; el.classList.add('on'); clearTimeout(t); t = setTimeout(function () { el.classList.remove('on'); }, 4000); };
+  window.__cgSaveBlob = function (folder, name, blob) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    return Promise.resolve('your Downloads folder');
+  };
+})();
+</script>
+<script>
+/*DESIGNER*/
+</script>
+<script>
+  window.__cgDesigner.open();
+  // keep it open: the close button just hides it, so bring it back
+  setInterval(function () { var d = document.querySelector('.dz.hidden'); if (d) d.classList.remove('hidden'); }, 500);
+</script>
+</body></html>

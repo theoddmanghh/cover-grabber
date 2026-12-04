@@ -1,0 +1,1427 @@
+/* Cover Grabber — "Make a cover": build hybrid / meme covers.
+   - Pick the physical CASE you own (DVD, Blu-ray, DS, 3DS, Switch…) separately from
+     the console LOOK, so a Wii-style cover can go in a PS3 Blu-ray case.
+   - Cut logos off real covers (✂) and reuse them from "My logos".
+   Console looks are drawn from scratch; no official logos are bundled. */
+(function () {
+  if (window.top !== window || window.__cgDesigner) return;
+
+  var DPI = 300, MM = DPI / 25.4;
+  // Full-wrap insert sizes (width x height incl. spine), in mm. "approx" = check with a test print.
+  var CASES = [
+    { key: 'dvd',     name: 'DVD case',              hint: 'Wii, Xbox 360, GameCube, original Xbox', w: 273, h: 183, spine: 14, top: true },
+    { key: 'bluray',  name: 'Blu-ray case',          hint: 'PS3, PS4, PS5, Xbox One, Series X',  w: 269, h: 148, spine: 12, top: true },
+    { key: '3ds',     name: '3DS case',              hint: 'Nintendo 3DS (approx.)',               w: 259, h: 125, spine: 11, top: true },
+    { key: 'ds',      name: 'DS case',               hint: 'Nintendo DS / DS Lite (approx.)',      w: 259, h: 125, spine: 13, top: true },
+    { key: 'switch',  name: 'Switch case',           hint: 'Nintendo Switch (approx.)',            w: 215, h: 166, spine: 11, top: true },
+    { key: 'uhd',     name: '4K UHD case',           hint: 'Black 4K Blu-ray case',                w: 270, h: 148, spine: 13, top: true },
+    { key: 'dvdslim', name: 'Slim DVD case (7 mm)',  hint: 'Thin DVD case',                        w: 266, h: 183, spine: 7 },
+    { key: 'dvdthick',name: 'Thick DVD case (22 mm)',hint: 'Multi-disc DVD case',                  w: 281, h: 183, spine: 22 },
+    { key: 'brslim',  name: 'Slim Blu-ray (8 mm)',   hint: 'Thin Blu-ray case',                    w: 262, h: 148, spine: 8 },
+    { key: 'br15',    name: 'Blu-ray 15 mm case',    hint: '2-disc Blu-ray',                       w: 271, h: 148, spine: 15 },
+    { key: 'jewel',   name: 'CD jewel case (front)', hint: 'PS1, Dreamcast, Saturn, PC CD',        w: 120, h: 120, spine: 0, frontOnly: true },
+    { key: 'jewelb',  name: 'CD jewel case (back tray)', hint: 'Back insert with spines',          w: 151, h: 118, spine: 0, frontOnly: true },
+    { key: 'a4',      name: 'A4 poster',             hint: 'Print as a poster',                    w: 210, h: 297, spine: 0, frontOnly: true },
+    { key: 'disc',    name: 'Disc label (CD/DVD/Blu-ray)', hint: '120 mm round label for the disc itself', w: 120, h: 120, spine: 0, frontOnly: true, disc: true, top: true },
+    { key: 'square',  name: 'Square (social post)',  hint: 'For sharing online',                   w: 120, h: 120, spine: 0, frontOnly: true }
+  ];
+  // layout: where the console strip sits on real covers of that console.
+  //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)
+  //   top   = band across the top of the front (Xbox, PlayStation)
+  var LOOKS = [
+    { key: 'wii',  name: 'Wii',      lib: 'wii',  layout: 'wii',   banner: 'Wii',             bg: '#ffffff', strip: '#ffffff', text: '#9aa0a8', font: '"Segoe UI Semibold","Segoe UI",Arial', weight: '600' },
+    { key: 'x360', name: 'Xbox 360', lib: 'x360', layout: 'top',   banner: 'XBOX 360',        bg: '#f4f6f2', strip: '#f5f5f5', strip2: '#dcdcdc', text: '#555555', dot: '#62b22f', font: '"Segoe UI",Arial', weight: '600' },
+    { key: 'xone', name: 'Xbox One', lib: 'xone', layout: 'spine', spinePart: 'top', banner: 'XBOX ONE', bg: '#ffffff', strip: '#000000', text: '#ffffff', font: '"Segoe UI",Arial', weight: '700' },
+    { key: 'ps3',  name: 'PS3',      lib: 'ps3',  layout: 'top',   banner: 'PS3',             bg: '#0d0d0f', strip: '#1a1a1a', strip2: '#000000', text: '#ffffff', font: '"Segoe UI",Arial', weight: 'italic 700', spineText: 'PLAYSTATION 3', right2: 'PlayStation Network' },
+    { key: 'ps3e', name: 'PS3 (early)', lib: 'ps3', layout: 'left', banner: 'PLAYSTATION 3', bg: '#0d0d0f', strip: '#000000', text: '#ffffff', font: '"Segoe UI",Arial', weight: 'italic 700' },
+    { key: 'ps4',  name: 'PS4',      lib: 'ps4',  layout: 'top',   banner: 'PS4',             bg: '#ffffff', strip: '#0a5bd3', strip2: '#0640a0', text: '#ffffff', font: '"Segoe UI",Arial', weight: '700' },
+    { key: 'ps5',  name: 'PS5',      lib: 'ps5',  layout: 'top',   banner: 'PS5',             bg: '#ffffff', strip: '#ffffff', text: '#111111', edge: '#e5e5e5', font: '"Segoe UI",Arial', weight: '700' },
+    { key: '3ds',  name: '3DS',      lib: '3ds',  layout: 'right', banner: 'NINTENDO 3DS',    bg: '#ffffff', strip: '#ffffff', text: '#d7141a', edge: '#e2e2e2', font: '"Segoe UI Black","Arial Black",Arial' },
+    { key: 'ds',   name: 'DS',       lib: 'ds',   layout: 'left',  banner: 'NINTENDO DS',     bg: '#ffffff', strip: '#ffffff', text: '#5d6168', edge: '#d0d2d6', font: '"Segoe UI Black","Arial Black",Arial' },
+    { key: 'sw',   name: 'Switch',                layout: 'top',   banner: 'NINTENDO SWITCH', bg: '#ffffff', strip: '#e60012', text: '#ffffff', font: '"Segoe UI Black","Arial Black",Arial' },
+    { key: 'gc',   name: 'GameCube',              layout: 'top',   banner: 'NINTENDO GAMECUBE', bg: '#ffffff', strip: '#2b2b2b', text: '#ffffff', edge: '#6a5acd', font: '"Segoe UI Black","Arial Black",Arial' },
+    { key: 'none', name: 'No banner',             layout: 'none',  banner: '',                bg: '#ffd23f' }
+  ];
+  var FONTS = ['Arial Black', 'Impact', 'Segoe UI Black', 'Segoe UI', 'Comic Sans MS', 'Georgia', 'Trebuchet MS', 'Verdana', 'Courier New', 'Bahnschrift', 'Segoe UI Emoji'];
+  var STICKERS = ['😂', '🔥', '💀', '😎', '👑', '⭐', '🎮', '🏆', '💯', '🐸', '🦆', '🍕', '🚀', '👀', '❤️', '🤡', '🌈', '⚡', '🎉', '🐱'];
+
+  var D = null;
+  var el = function () { return window.__cgEl.apply(null, arguments); };
+  var native = function (n) { return typeof window[n] === 'function'; };
+  var toast = function (m, p) { if (window.__cgToast) window.__cgToast(m, p); };
+
+  // the real case each console's games come in
+  var CASE_FOR = { wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps3e: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
+  function caseOf(k) { return CASES.find(function (c) { return c.key === k; }) || CASES[0]; }
+
+  function open() {
+    if (D) { D.root.classList.remove('hidden'); fitCanvas(); return; }
+    D = { caseKey: 'dvd', frontOnly: false, look: LOOKS[0], banner: LOOKS[0].banner, bg: LOOKS[0].bg, bg2: '#ffd23f', grad: false,
+      bgImg: null, layers: [], sel: null, drag: null, spineText: '' };
+    D.undo = null; D.redo = [];
+    build();
+    loadAutosave().then(function (ok) {
+      if (!ok) { addText(null, { y: 0.5, size: 0.075 }); D.undo = [snapshot()]; draw(); }
+      else toast('Restored your last design');
+      if (D.look.lib && !D.realBanner) autoRealBanner(D.look);
+    });
+  }
+
+  /* ---------- sizes ---------- */
+  function dims() {
+    var c = caseOf(D.caseKey);
+    var front = c.frontOnly || D.frontOnly;
+    var fw = c.frontOnly ? c.w : (c.w - c.spine) / 2;
+    var W = Math.round((front ? fw : c.w) * MM), H = Math.round(c.h * MM);
+    var spine = front ? 0 : Math.round(c.spine * MM);
+    var panel = front ? W : (W - spine) / 2;
+    return { W: W, H: H, spine: spine, panel: panel, front: front };
+  }
+  function frontRect() { var d = dims(); return d.front ? { x: 0, y: 0, w: d.W, h: d.H } : { x: d.panel + d.spine, y: 0, w: d.panel, h: d.H }; }
+  function backRect() { var d = dims(); return d.front ? null : { x: 0, y: 0, w: d.panel, h: d.H }; }
+  function spineRect() { var d = dims(); return d.front ? null : { x: d.panel, y: 0, w: d.spine, h: d.H }; }
+
+  /* ---------- UI ---------- */
+  function build() {
+    document.head.appendChild(el('style', { text: CSS, 'data-cg': '1' }));
+    D.canvas = el('canvas', { class: 'dz-canvas' });
+    D.ctx = D.canvas.getContext('2d');
+    D.props = el('div', { class: 'dz-props' });
+
+    // case picker: top choices + search
+    D.caseLabel = el('div', { class: 'dz-current' });
+    D.caseList = el('div', { class: 'dz-list' });
+    D.caseSearch = el('input', { type: 'search', placeholder: 'Search cases… (blu-ray, slim, jewel…)', oninput: renderCases });
+    D.frontChk = el('input', { type: 'checkbox', onchange: function (e) { D.frontOnly = e.target.checked; resizeCanvas(); draw(); } });
+
+    D.looks = el('div', { class: 'dz-looks' });
+    LOOKS.forEach(function (L) {
+      D.looks.appendChild(el('button', { class: 'dz-look', 'data-k': L.key, onclick: function () {
+        setLook(L);
+        // picking a console sets its real case size once; changing the size yourself afterwards is left alone
+        var ck = CASE_FOR[L.key];
+        if (ck && ck !== D.caseKey) { D.caseKey = ck; renderCases(); resizeCanvas(); draw(); toast('Case set to ' + caseOf(ck).name + ' (you can change it)'); }
+      } }, [
+        el('i', { style: 'background:' + (L.strip || L.bg) + ';border-color:' + (L.text || '#999') }), L.name]));
+    });
+
+    D.realStatus = el('div', { class: 'dz-hint' });
+    D.realBtn = el('button', { class: 'dz-btn wide', text: '🏷 Use the real banner (from a real cover)', onclick: function () { getRealBanner(); } });
+    D.realLogoBtn = el('button', { class: 'dz-btn wide', text: '⭐ Add the real console logo', onclick: function () { addRealLogo(); } });
+    D.bannerCache = {};
+    D.bannerIn = el('input', { type: 'text', value: D.banner, oninput: function (e) { D.banner = e.target.value; draw(); } });
+    D.spineIn = el('input', { type: 'text', placeholder: 'Title on the spine', oninput: function (e) { D.spineText = e.target.value; draw(); } });
+    D.bgIn = el('input', { type: 'color', value: D.bg, oninput: function (e) { D.bg = e.target.value; draw(); } });
+    var bg2In = el('input', { type: 'color', value: D.bg2, oninput: function (e) { D.bg2 = e.target.value; draw(); } });
+    var gradIn = el('input', { type: 'checkbox', onchange: function (e) { D.grad = e.target.checked; draw(); } });
+
+    D.logoGrid = el('div', { class: 'dz-logos' });
+    D.libStatus = el('div', { class: 'dz-hint' });
+    D.libFilter = 'all';
+    D.libFilters = el('div', { class: 'dz-filters' });
+    var plats = window.__cgLib ? [{ key: 'all', label: 'All', color: '#ffd23f' }].concat(window.__cgLib.platforms) : [];
+    plats.forEach(function (p) {
+      D.libFilters.appendChild(el('button', { class: 'dz-filter' + (p.key === 'all' ? ' on' : ''), 'data-k': p.key, onclick: function () {
+        D.libFilter = p.key;
+        D.libFilters.querySelectorAll('.dz-filter').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === p.key); });
+        libSearch();
+      } }, [el('i', { style: 'background:' + p.color }), p.label]));
+    });
+    D.libResults = el('div', { class: 'dz-results' });
+    D.pieces = el('div', { class: 'dz-pieces' });
+    var libTimer;
+    D.libSearch = el('input', { type: 'search', placeholder: 'Search any game… (Wii Sports, Big Brain…)', oninput: function () {
+      clearTimeout(libTimer); libTimer = setTimeout(libSearch, 250);
+    } });
+    var stickers = el('div', { class: 'dz-stickers' });
+    STICKERS.forEach(function (s) { stickers.appendChild(el('button', { text: s, onclick: function () { addText(s, { size: 0.12, font: 'Segoe UI Emoji', stroke: 0 }); } })); });
+
+    var left = el('div', { class: 'dz-side' }, [
+      el('h4', { text: '1 · Case you own' }),
+      D.caseLabel, D.caseSearch, D.caseList,
+      el('label', { class: 'dz-chk' }, [D.frontChk, ' Front cover only']),
+      el('h4', { text: '2 · Console look' }),
+      D.looks,
+      el('div', { class: 'dz-row' }, [D.realBtn, D.realLogoBtn]), D.realStatus,
+      el('label', { class: 'dz-chk' }, [el('input', { type: 'checkbox', onchange: function (e) { D.allowDrawn = e.target.checked; draw(); } }), ' Show a drawn stand-in while there\'s no real one']),
+      field('Banner text', D.bannerIn),
+      field('Spine title', D.spineIn),
+      el('h4', { text: '3 · Logos & fronts from any game' }),
+      D.libFilters, D.libSearch, D.libStatus, D.libResults, D.pieces,
+      el('h4', { text: 'My logos' }),
+      D.logoGrid,
+      el('div', { class: 'dz-row' }, [fileBtn('✂ Copy a bit from a picture on my PC…', function (url, name) { cutFrom(url, name); })]),
+      el('h4', { text: '4 · Extras' }),
+      el('div', { class: 'dz-row' }, [
+        el('button', { class: 'dz-btn', text: '🔤 Text', onclick: function () { addText(null); focusWords(); } }),
+        el('button', { class: 'dz-btn', text: '▮▯ Barcode', title: 'Add a barcode to the back', onclick: addBarcode }),
+        fileBtn('🖼 Picture', function (url) { loadImg(url).then(addImage); })
+      ]),
+      el('div', { class: 'dz-row' }, [D.bgIn, el('label', { class: 'dz-chk' }, [gradIn, ' fade to']), bg2In]),
+      el('div', { class: 'dz-row' }, [
+        fileBtn('🌄 Background picture', function (url) { loadImg(url).then(function (i) { D.bgImg = i; draw(); }); }),
+        el('button', { class: 'dz-btn sm', text: '✕', title: 'Remove background picture', onclick: function () { D.bgImg = null; draw(); } })
+      ]),
+      stickers
+    ]);
+
+    var top = el('div', { class: 'dz-top' }, [
+      el('div', { class: 'dz-title', text: '🎨 Make a cover' }),
+      el('div', { class: 'dz-hint', text: 'Drag to move · scroll to resize · Ctrl+V pastes a picture · Ctrl+Z undo · Alt = no snapping' }),
+      el('div', { style: 'flex:1' }),
+      el('button', { class: 'dz-btn', text: '🗑 Clear', onclick: function () { if (!D.layers.length || confirm('Remove everything you added?')) { D.layers = []; D.sel = null; draw(); showProps(); } } }),
+      el('button', { class: 'dz-btn', text: '↶', title: 'Undo (Ctrl+Z)', onclick: function () { undo(); } }),
+      el('button', { class: 'dz-btn', text: '↷', title: 'Redo (Ctrl+Y)', onclick: function () { redo(); } }),
+      el('button', { class: 'dz-btn', text: '🖨 Print PDF', title: 'PDF at the exact case size - print at 100% / Actual size', onclick: exportPdf }),
+      el('button', { class: 'dz-btn gold', text: '💾 Save PNG', onclick: exportPng }),
+      el('button', { class: 'dz-btn', text: '✕ Close', onclick: function () { D.root.classList.add('hidden'); } })
+    ]);
+
+    D.sizeNote = el('div', { class: 'dz-size' });
+    D.stage = el('div', { class: 'dz-stage' }, [D.canvas, D.sizeNote]);
+    D.root = el('div', { class: 'dz', 'data-cg': '1' }, [top, el('div', { class: 'dz-main' }, [left, D.stage, D.props])]);
+    document.body.appendChild(D.root);
+
+    D.canvas.addEventListener('pointerdown', onDown);
+    D.canvas.addEventListener('dblclick', function () { if (D.sel && D.sel.type === 'text') focusWords(); });
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', function () { if (D && D.drag) { D.drag = null; D.guides = []; draw(); } });
+    D.canvas.addEventListener('wheel', onWheel, { passive: false });
+    document.addEventListener('keydown', function (e) {
+      if (!D || D.root.classList.contains('hidden') || D.cutter) return;
+      if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd' && D.sel) { e.preventDefault(); var c = Object.assign({}, D.sel); c.x += 40; c.y += 40; D.layers.push(c); D.sel = c; draw(); showProps(); return; }
+      var nud = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (nud && D.sel) { e.preventDefault(); var st = e.shiftKey ? 40 : 6; D.sel.x += nud[0] * st; D.sel.y += nud[1] * st; draw(); return; }
+      if ((e.key === 'Delete' || e.key === 'Backspace') && D.sel) { removeSel(); e.preventDefault(); }
+    });
+    window.addEventListener('resize', fitCanvas);
+    // Ctrl+V a picture from anywhere (screenshot, copied image) / drag image files onto the cover
+    document.addEventListener('paste', function (e) {
+      if (!D || D.root.classList.contains('hidden') || D.cutter) return;
+      var items = (e.clipboardData && e.clipboardData.items) || [];
+      for (var i = 0; i < items.length; i++) if (items[i].type.indexOf('image') === 0) {
+        e.preventDefault();
+        var f = items[i].getAsFile();
+        loadImg(URL.createObjectURL(f)).then(function (im) { if (e.shiftKey) showCutter(im, 'pasted'); else addImage(im); toast('Pasted — tip: use ✂ to cut out just a bit'); });
+        return;
+      }
+    });
+    D.stage.addEventListener('dragover', function (e) { e.preventDefault(); D.stage.classList.add('drop'); });
+    D.stage.addEventListener('dragleave', function () { D.stage.classList.remove('drop'); });
+    D.stage.addEventListener('drop', function (e) {
+      e.preventDefault(); D.stage.classList.remove('drop');
+      Array.prototype.forEach.call(e.dataTransfer.files || [], function (f) {
+        if (f.type.indexOf('image') === 0) loadImg(URL.createObjectURL(f)).then(addImage);
+      });
+    });
+    renderCases(); markLook(); updateRealBtn(); resizeCanvas(); showProps(); refreshLogos();
+
+  }
+
+  function renderCases() {
+    var q = (D.caseSearch.value || '').toLowerCase().trim();
+    var list = q ? CASES.filter(function (c) { return (c.name + ' ' + c.hint).toLowerCase().indexOf(q) >= 0; }) : CASES.filter(function (c) { return c.top; });
+    D.caseList.innerHTML = '';
+    list.slice(0, 8).forEach(function (c) {
+      D.caseList.appendChild(el('button', { class: 'dz-case' + (c.key === D.caseKey ? ' on' : ''), onclick: function () {
+        D.caseKey = c.key; D.caseSearch.value = ''; renderCases(); resizeCanvas(); draw();
+      } }, [el('b', { text: c.name }), el('span', { text: c.hint })]));
+    });
+    if (!list.length) D.caseList.appendChild(el('div', { class: 'dz-hint', text: 'No case matches that.' }));
+    if (!q) D.caseList.appendChild(el('div', { class: 'dz-hint', text: '+ ' + (CASES.length - list.length) + ' more — search to find them' }));
+    var c = caseOf(D.caseKey);
+    D.caseLabel.textContent = 'Selected: ' + c.name;
+    D.frontChk.disabled = !!c.frontOnly;
+  }
+
+  function field(label, input) { return el('label', { class: 'dz-field' }, [el('span', { text: label }), input]); }
+
+  function fileBtn(text, cb) {
+    var inp = el('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function (e) {
+      var f = e.target.files[0]; if (!f) return;
+      cb(URL.createObjectURL(f), f.name.replace(/\.[^.]+$/, ''));
+      e.target.value = '';
+    } });
+    return el('span', {}, [inp, el('button', { class: 'dz-btn', text: text, onclick: function () { inp.click(); } })]);
+  }
+  function loadImg(url) {
+    return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = rej; i.src = url; });
+  }
+
+  function setLook(L) {
+    var was = isLight(D.bg), now = isLight(L.bg);
+    if (was !== now) D.layers.forEach(function (t) { // keep default-coloured text readable on the new background
+      if (t.type !== 'text') return;
+      if (t.color === '#1d1a24' || t.color === '#ffffff') {
+        t.color = now ? '#1d1a24' : '#ffffff'; t.strokeColor = now ? '#ffffff' : '#1d1a24';
+        if (!now && t.stroke === 0 && t.font !== 'Segoe UI Emoji') t.stroke = frontRect().h * 0.006;
+      }
+    });
+    D.look = L;
+    if (D.realBanner && D.realBanner.look !== L.key) D.realBanner = null;
+    updateRealBtn();
+    if (L.lib && D.autoReal !== false) autoRealBanner(L); D.banner = L.banner; D.bg = L.bg; D.bannerIn.value = L.banner; D.bgIn.value = L.bg; markLook(); draw(); }
+  function updateRealBtn() {
+    if (!D.realBtn) return;
+    var L = D.look, on = D.realBanner && D.realBanner.look === L.key;
+    D.realBtn.disabled = !L.lib || !window.__cgLib;
+    D.realLogoBtn.disabled = !L.lib || !window.__cgLib;
+    D.realLogoBtn.textContent = '⭐ Copy the real ' + L.name + ' logo';
+    D.realBtn.textContent = on ? '✕ Remove the real ' + L.name + ' strip' : '🏷 Copy the real ' + L.name + ' strip from a real cover';
+    D.realStatus.textContent = !L.lib ? 'The Cover Project section for this console isn\'t in the app, so it uses the drawn banner.' : (on ? 'Banner taken from: ' + D.realBanner.from : '');
+  }
+
+  // Grab the actual console banner strip off a real cover of that console.
+  async function getRealBanner() {
+    var L = D.look;
+    if (D.realBanner && D.realBanner.look === L.key) { D.realBanner = null; D.autoReal = false; updateRealBtn(); draw(); return; }
+    D.autoReal = true;
+    if (!L.lib || !window.__cgLib) return;
+    D.realBtn.disabled = true;
+    try {
+      var got = await fetchBanner(L);
+      var im = await canvasToImg(got.canvas);
+      D.realBanner = { look: L.key, img: im, layout: L.layout, from: got.from };
+      draw();
+    } catch (e) { D.realStatus.textContent = e.verify ? 'The site wants its human check first.' : 'Could not get a real banner: ' + (e.message || e); D.realBtn.disabled = false; return; }
+    D.realBtn.disabled = false; updateRealBtn();
+  }
+
+  // Official look by default: quietly fetch (or reuse) the real banner for the chosen console.
+  async function autoRealBanner(L) {
+    if (!window.__cgLib || (D.realBanner && D.realBanner.look === L.key)) return;
+    var token = D.autoToken = {};
+    try {
+      var got = await savedBanner(L);
+      if (!got) { D.realStatus.textContent = 'Getting the real ' + L.name + ' banner…'; got = await fetchBanner(L); }
+      if (token !== D.autoToken || D.look.key !== L.key) return;
+      var im = await canvasToImg(got.canvas);
+      D.realBanner = { look: L.key, img: im, layout: L.layout, from: got.from };
+      updateRealBtn(); draw();
+    } catch (e) { if (token === D.autoToken) D.realStatus.textContent = 'Couldn\'t copy the real ' + L.name + ' strip yet (' + (e.message || e) + '). Press the button to try again, or search a game below and click "Real banner".'; }
+  }
+
+  async function addRealLogo() {
+    var L = D.look; if (!L.lib) return;
+    D.realLogoBtn.disabled = true;
+    try {
+      var got = await fetchBanner(L);
+      var logo = consoleLogo(got.canvas, L);
+      addImage(await canvasToImg(logo));
+      D.realStatus.textContent = 'Logo taken from: ' + got.from + ' (drag it anywhere)';
+      saveLogoCanvas(logo, L.name + ' logo', true);
+    } catch (e) { D.realStatus.textContent = e.verify ? 'The site wants its human check first.' : 'Could not get the logo: ' + (e.message || e); }
+    D.realLogoBtn.disabled = false;
+  }
+
+  // Pull the console logo out of a real strip.
+  //  1. turn vertical strips flat, 2. find the strip's own background colour,
+  //  3. build a soft see-through matte (no jagged holes), 4. keep only the logo
+  //  (the first / biggest cluster of marks), dropping things like "XBOX LIVE".
+  function consoleLogo(strip, look) {
+    var L = typeof look === 'string' ? LOOKS.find(function (x) { return x.key === look; }) : look;
+    var W = strip.width, H = strip.height, c = document.createElement('canvas'), x;
+    if (L && L.layout === 'wii') { c.width = W; c.height = H; x = c.getContext('2d'); x.drawImage(strip, 0, 0); }
+    else if (L && ((L.layout === 'left' && L.down) || L.layout === 'spine')) {
+      c.width = H; c.height = W; x = c.getContext('2d'); x.translate(0, W); x.rotate(-Math.PI / 2); x.drawImage(strip, 0, 0); x.setTransform(1, 0, 0, 1, 0, 0);
+    } else if (L && (L.layout === 'right' || L.layout === 'left')) {
+      var top0 = (L.key === 'ds' || L.key === '3ds') ? Math.round(H * 0.22) : 0, hh2 = H - top0;
+      c.width = hh2; c.height = W; x = c.getContext('2d'); x.translate(hh2, 0); x.rotate(Math.PI / 2); x.drawImage(strip, 0, top0, W, hh2, 0, 0, W, hh2); x.setTransform(1, 0, 0, 1, 0, 0);
+    } else { c.width = W; c.height = H; x = c.getContext('2d'); x.drawImage(strip, 0, 0); }
+    return matteLogo(c, L ? (L.layout === 'top' ? 'first' : L.layout === 'wii' ? 'all' : 'longest') : 'all', !(L && (L.layout === 'top' || L.layout === 'wii')));
+  }
+
+  function matteLogo(c, pick, useCols) {
+    var w = c.width, h = c.height, x = c.getContext('2d', { willReadFrequently: true });
+    var id = x.getImageData(0, 0, w, h), d = id.data, i, k;
+    // background = the most common colour of each row and of each column (handles gradients and
+    // slivers of artwork at the edges); a pixel is background if it matches either.
+    function modeOf(get, n) {
+      var hist = new Map(), best = -1, bestKey = 0;
+      for (var t = 0; t < n; t++) { var q = get(t); var key = ((q[0] >> 4) << 8) | ((q[1] >> 4) << 4) | (q[2] >> 4); var e = hist.get(key); if (!e) { e = [0, 0, 0, 0]; hist.set(key, e); } e[0]++; e[1] += q[0]; e[2] += q[1]; e[3] += q[2]; if (e[0] > best) { best = e[0]; bestKey = key; } }
+      var m = hist.get(bestKey); return [m[1] / m[0], m[2] / m[0], m[3] / m[0], m[0] / n];
+    }
+    function pix(px, py) { var j = (py * w + px) * 4; return [d[j], d[j + 1], d[j + 2]]; }
+    var px, py;
+    var gbg = modeOf(function (t) { return pix(t % w, Math.floor(t / w)); }, w * h);
+    var br = gbg[0], bg = gbg[1], bb = gbg[2];
+    // local background per row / column: median of the pixels that are shades of the strip colour
+    // (so the logo itself never counts as background), which follows gradients smoothly
+    function localBg(get, n) {
+      var R = [], G = [], B = [];
+      for (var t = 0; t < n; t++) { var q = get(t); if (Math.abs(q[0] - br) + Math.abs(q[1] - bg) + Math.abs(q[2] - bb) < 170) { R.push(q[0]); G.push(q[1]); B.push(q[2]); } }
+      if (R.length < n * 0.2) return [br, bg, bb, 0, false];
+      function md(v) { v.sort(function (x1, x2) { return x1 - x2; }); return v[v.length >> 1]; }
+      return [md(R), md(G), md(B), R.length / n, true];
+    }
+    var rowBg = [], colBg = [];
+    for (py = 0; py < h; py++) rowBg.push(localBg(function (t) { return pix(t, py); }, w));
+    for (px = 0; px < w; px++) colBg.push(localBg(function (t) { return pix(px, t); }, h));
+    function dist(j, c) { return Math.abs(d[j] - c[0]) + Math.abs(d[j + 1] - c[1]) + Math.abs(d[j + 2] - c[2]); }
+    var alpha = new Float32Array(w * h), lo = 40, hi = 110;
+    var bgAt = new Float32Array(w * h * 3);
+    for (py = 0; py < h; py++) for (px = 0; px < w; px++) {
+      i = (py * w + px) * 4;
+      var rb = rowBg[py], cb = colBg[px];
+      // only trust a row/column background if it really dominates that line
+      var dr = rb[4] ? dist(i, rb) : 999, dc = cb[4] ? dist(i, cb) : 999, dg = dist(i, gbg);
+      var dd = Math.min(dr, dc, dg), ref = dd === dr ? rb : dd === dc ? cb : gbg;
+      var p3 = (py * w + px) * 3; bgAt[p3] = ref[0]; bgAt[p3 + 1] = ref[1]; bgAt[p3 + 2] = ref[2];
+      alpha[py * w + px] = Math.max(0, Math.min(1, (dd - lo) / (hi - lo)));
+    }
+    var col = new Float32Array(w), thr = h * 0.03;
+    for (px = 0; px < w; px++) { var sum = 0; for (py = 0; py < h; py++) sum += alpha[py * w + px]; col[px] = sum; }
+    var runs = [], start = -1, gap = 0, maxGap = Math.max(4, h * 0.55);
+    for (px = 0; px < w; px++) {
+      if (col[px] > thr) { if (start < 0) start = px; gap = 0; }
+      else if (start >= 0) { gap++; if (gap > maxGap) { runs.push([start, px - gap]); start = -1; gap = 0; } }
+    }
+    if (start >= 0) runs.push([start, w - 1 - gap]);
+    runs = runs.filter(function (r) { return r[1] - r[0] > h * 0.25; });
+    var x0 = 0, x1 = w - 1;
+    if (runs.length && pick === 'first') { x0 = runs[0][0]; x1 = runs[0][1]; }
+    else if (runs.length && pick === 'longest') { var best = runs.reduce(function (a, b) { return (b[1] - b[0]) > (a[1] - a[0]) ? b : a; }); x0 = best[0]; x1 = best[1]; }
+    else if (runs.length) { x0 = runs[0][0]; x1 = runs[runs.length - 1][1]; }
+    var y0 = h, y1 = -1;
+    for (py = 0; py < h; py++) { var rsum = 0; for (px = x0; px <= x1; px++) rsum += alpha[py * w + px]; if (rsum > (x1 - x0 + 1) * 0.01) { if (py < y0) y0 = py; y1 = py; } }
+    if (y1 < 0) { y0 = 0; y1 = h - 1; }
+    var pad = Math.round(h * 0.03);
+    x0 = Math.max(0, x0 - pad); x1 = Math.min(w - 1, x1 + pad); y0 = Math.max(0, y0 - pad); y1 = Math.min(h - 1, y1 + pad);
+    var ow = x1 - x0 + 1, oh = y1 - y0 + 1, out = document.createElement('canvas'); out.width = ow; out.height = oh;
+    var ox = out.getContext('2d'), od = ox.createImageData(ow, oh), o = od.data;
+    for (py = 0; py < oh; py++) for (px = 0; px < ow; px++) {
+      var si = (py + y0) * w + (px + x0), a = alpha[si], s4 = si * 4, o4 = (py * ow + px) * 4;
+      if (a <= 0) { o[o4 + 3] = 0; continue; }
+      var inv = 1 / Math.max(a, 0.15);
+      var b3 = si * 3;
+      o[o4] = Math.max(0, Math.min(255, (d[s4] - (1 - a) * bgAt[b3]) * inv));
+      o[o4 + 1] = Math.max(0, Math.min(255, (d[s4 + 1] - (1 - a) * bgAt[b3 + 1]) * inv));
+      o[o4 + 2] = Math.max(0, Math.min(255, (d[s4 + 2] - (1 - a) * bgAt[b3 + 2]) * inv));
+      o[o4 + 3] = Math.round(a * 255);
+    }
+    ox.putImageData(od, 0, 0);
+    return out;
+  }
+
+  async function savedBanner(L) {
+    if (D.bannerCache[L.key]) return D.bannerCache[L.key];
+    if (!native('cgCacheGet')) return null;
+    try {
+      var v = await window.cgCacheGet('banner6_' + L.key);
+      if (!v) return null;
+      var o = JSON.parse(v), im = await loadImg(o.png);
+      var c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
+      return (D.bannerCache[L.key] = { canvas: c, from: o.from });
+    } catch (e) { return null; }
+  }
+  async function fetchBanner(L) {
+    var saved = await savedBanner(L);
+    if (saved) return saved;
+    D.realStatus.textContent = 'Finding a ' + L.name + ' cover…';
+    {
+      var games = (await window.__cgLib.listFor(L.lib)) || [];
+      if (!games.length) throw new Error(window.__cgLib.offline ? 'no ' + L.name + ' covers saved for offline yet' : 'no games found');
+      var tries = 0, got = null, lastErr = null, bestCand = null, goodCount = 0;
+      for (var i = 0; i < games.length && tries < 14 && !got; i++) {
+        var g = games[Math.floor(Math.random() * games.length)];
+        tries++;
+        try {
+          var covers = await window.__cgLib.covers(g);
+          if (!covers.length) continue;
+          var img = await loadImg(await window.__cgLib.image(covers[0], g, 0));
+          var b = cropBanner(img, L.layout, L.key);
+          if (b && stripLooksRight(b, L)) {
+            var cand = { canvas: b, from: g.t, size: b.width * b.height };
+            if (!bestCand || cand.size > bestCand.size) bestCand = cand;
+            if (++goodCount >= 3) got = bestCand; // keep the sharpest of 3 good ones
+          }
+        } catch (e) { if (e.verify) throw e; lastErr = e; }
+      }
+      if (!got && bestCand) got = bestCand;
+      if (!got) throw new Error('could not find a usable cover' + (lastErr ? ' (' + (lastErr.message || lastErr) + ')' : ''));
+      D.bannerCache[L.key] = got;
+      if (native('cgCachePut')) { try { window.cgCachePut('banner6_' + L.key, JSON.stringify({ png: got.canvas.toDataURL('image/png'), from: got.from })); } catch (e) {} }
+      return got;
+    }
+  }
+
+  // Standard strip sizes on real covers (fraction of the front's width for right strips,
+  // of the height for top bands), measured from real Wii/360/One/PS3/PS4/PS5/3DS/DS covers.
+  var STRIP = { wii: 0.13, '3ds': 0.10, ds: 0.12, x360: 0.12, xone: 0.075, ps3: 0.085, ps3e: 0.085, ps4: 0.08, ps5: 0.10 };
+  function frontOf(img) { var W = img.naturalWidth || img.width, H = img.naturalHeight || img.height, fx = W / H > 1.15 ? Math.round(W * 0.525) : 0; return { fx: fx, fw: W - fx, H: H }; }
+  // Cut the console strip off a real cover: start from the standard size, then snap to the
+  // strongest colour edge nearby so it lines up exactly with that cover.
+  function cropBanner(img, layout, key) {
+    var L = key ? LOOKS.find(function (x) { return x.key === key; }) : LOOKS.find(function (x) { return x.layout === layout; });
+    if (!L || L.layout === 'none') return null;
+    var F = frontOf(img), fx = F.fx, fw = F.fw, H = F.H, exp = STRIP[L.key] || 0.09;
+    var s = Math.min(1, 500 / fw), w = Math.max(10, Math.round(fw * s)), h = Math.max(10, Math.round(H * s));
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(img, fx, 0, fw, H, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data;
+    function lum(px, py) { var i = (py * w + px) * 4; return [d[i], d[i + 1], d[i + 2]]; }
+    var best = -1, at = 0, k, a, b, diff, lo, hi;
+    if (L.layout === 'spine') { // Xbox One / early PS3: the console marking runs down the spine
+      var W0 = img.naturalWidth || img.width;
+      if (W0 / H < 1.15) return null;
+      var sx0 = Math.round(W0 * 0.476), sw0 = Math.round(W0 * 0.048);
+      var sh0 = L.spinePart === 'top' ? Math.round(H * 0.3) : H;
+      return scaled(img, sx0, 0, sw0, sh0, 3000);
+    }
+    if (L.layout === 'wii') { // the white tab with the Wii logo, top-right of the front
+      return scaled(img, fx + Math.round(fw * 0.72), 0, Math.round(fw * 0.28), Math.round(H * exp), 3000);
+    }
+    if (L.layout === 'left') {
+      lo = Math.round(w * exp * 0.6); hi = Math.round(w * exp * 1.5);
+      for (var lx = Math.max(1, lo); lx < Math.min(w - 1, hi); lx++) {
+        diff = 0; for (k = 0; k < h; k += 2) { a = lum(lx - 1, k); b = lum(lx + 1, k); diff += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); }
+        diff /= h / 2; diff *= 1 - Math.abs(lx / w - exp) / exp * 0.5;
+        if (diff > best) { best = diff; at = lx; }
+      }
+      if (best < 12) at = Math.round(w * exp);
+      return scaled(img, fx, 0, Math.round(at / s), H, 3000);
+    }
+    if (L.layout === 'right') {
+      lo = Math.round(w * (1 - exp * 1.5)); hi = Math.round(w * (1 - exp * 0.6));
+      for (var cx = Math.max(1, lo); cx < Math.min(w - 1, hi); cx++) {
+        diff = 0; for (k = 0; k < h; k += 2) { a = lum(cx - 1, k); b = lum(cx + 1, k); diff += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); }
+        diff /= h / 2; diff *= 1 - Math.abs((w - cx) / w - exp) / exp * 0.5; // prefer close to the standard size
+        if (diff > best) { best = diff; at = cx; }
+      }
+      if (best < 12) at = Math.round(w * (1 - exp));
+      var sx = Math.round(at / s);
+      return scaled(img, fx + sx, 0, fw - sx, H, 3000);
+    }
+    lo = Math.round(h * exp * 0.6); hi = Math.round(h * exp * 1.5);
+    for (var cy = Math.max(1, lo); cy < Math.min(h - 1, hi); cy++) {
+      diff = 0; for (k = 0; k < w; k += 2) { a = lum(k, cy - 1); b = lum(k, cy + 1); diff += Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]); }
+      diff /= w / 2; diff *= 1 - Math.abs(cy / h - exp) / exp * 0.5;
+      if (diff > best) { best = diff; at = cy; }
+    }
+    if (best < 12) at = Math.round(h * exp);
+    // trim to the rows that still match the band's own colour (no game art underneath)
+    var refs = []; for (k = 0; k < w; k += 3) refs.push(lum(k, Math.max(1, Math.round(at * 0.15))));
+    var rc = [0, 1, 2].map(function (q) { var v = refs.map(function (p) { return p[q]; }).sort(function (m, n) { return m - n; }); return v[v.length >> 1]; });
+    var last = 0, miss2 = 0;
+    for (var ry = 0; ry < Math.min(h, at * 1.3); ry++) {
+      var nn = 0, tot = 0;
+      for (k = 0; k < w; k += 3) { var pp = lum(k, ry); tot++; if (Math.abs(pp[0] - rc[0]) + Math.abs(pp[1] - rc[1]) + Math.abs(pp[2] - rc[2]) < 90) nn++; }
+      if (nn / tot >= 0.45) { last = ry; miss2 = 0; } else if (++miss2 > 2) break;
+    }
+    if (last > at * 0.5 && last < at) at = last + 1;
+    return scaled(img, fx, 0, fw, Math.round(at / s), 3000);
+  }
+
+
+  // Does a cut strip look like that console's real strip? (used to skip unusual covers)
+  function stripLooksRight(c, L) {
+    var w = Math.min(200, c.width), h = Math.min(200, c.height), t = document.createElement('canvas'); t.width = w; t.height = h;
+    var x = t.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data, n = w * h, white = 0, dark = 0, blue = 0, lum = 0;
+    for (var i = 0; i < n; i++) {
+      var r = d[i * 4], g = d[i * 4 + 1], b = d[i * 4 + 2], l = r * 0.3 + g * 0.59 + b * 0.11; lum += l;
+      if (l > 200) white++; if (l < 70) dark++; if (b > r + 40 && b > g + 20) blue++;
+    }
+    white /= n; dark /= n; blue /= n; lum /= n;
+    switch (L.key) {
+      case 'wii': case '3ds': case 'ds': case 'ps5': return white > 0.55;
+      case 'x360': return white > 0.45;
+      case 'ps4': return blue > 0.5;
+      case 'ps3': return dark > 0.38;
+      case 'xone': case 'ps3e': return dark > 0.45;
+    }
+    return true;
+  }
+
+  function markLook() { D.looks.querySelectorAll('.dz-look').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === D.look.key); }); }
+
+  function resizeCanvas() {
+    var d = dims();
+    var oldF = D.lastFront;
+    D.canvas.width = d.W; D.canvas.height = d.H;
+    var nf = frontRect();
+    if (oldF) D.layers.forEach(function (L) { // keep things in the same spot on the front when the case changes
+      var s = nf.h / oldF.h;
+      L.x = nf.x + (L.x - oldF.x) * s; L.y = nf.y + (L.y - oldF.y) * s;
+      if (L.type === 'text') L.size *= s; else L.w *= s;
+    });
+    D.lastFront = nf;
+    D.canvas.style.background = caseOf(D.caseKey).disc ? 'transparent' : '#fff';
+    D.canvas.style.borderRadius = caseOf(D.caseKey).disc ? '50%' : '3px';
+    var c = caseOf(D.caseKey);
+    D.sizeNote.textContent = (d.front ? 'Front only' : 'Full wrap') + ' · ' + Math.round(d.W / MM) + ' × ' + c.h + ' mm' + (d.spine ? ' · spine ' + c.spine + ' mm' : '') + ' · ' + d.W + '×' + d.H + ' px @300dpi';
+    fitCanvas();
+  }
+  function fitCanvas() {
+    if (!D || !D.stage) return;
+    var r = D.stage.getBoundingClientRect();
+    var s = Math.min((r.width - 40) / D.canvas.width, (r.height - 70) / D.canvas.height);
+    D.canvas.style.width = Math.max(100, D.canvas.width * s) + 'px';
+    D.canvas.style.height = Math.max(100, D.canvas.height * s) + 'px';
+  }
+
+  /* ---------- layers ---------- */
+  function isLight(hex) { var n = parseInt(String(hex).slice(1), 16); return ((n >> 16) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114) > 150; }
+  function addText(text, o) {
+    o = o || {};
+    var f = frontRect(), light = isLight(D.bg);
+    var ph = text == null;
+    var L = { type: 'text', text: ph ? 'Text' : text, placeholder: ph, x: f.x + f.w / 2, y: f.y + f.h * (o.y || 0.5), size: f.h * (o.size || 0.06), font: o.font || 'Arial Black',
+      color: light ? '#1d1a24' : '#ffffff', stroke: o.stroke === undefined ? (light ? 0 : f.h * 0.006) : o.stroke, strokeColor: light ? '#ffffff' : '#1d1a24', rot: 0 };
+    D.layers.push(L); D.sel = L; draw(); showProps();
+  }
+  function addImage(img) {
+    var f = frontRect();
+    var w = Math.min(f.w * 0.7, img.naturalWidth * 3);
+    var L = { type: 'img', img: img, x: f.x + f.w / 2, y: f.y + f.h * 0.4, w: w, rot: 0, opacity: 1 };
+    D.layers.push(L); D.sel = L; draw(); showProps();
+  }
+  function removeSel() { D.layers = D.layers.filter(function (l) { return l !== D.sel; }); D.sel = null; draw(); showProps(); }
+
+  function textMetrics(L, ctx) {
+    ctx.font = L.size + 'px "' + L.font + '"';
+    var lines = String(L.text).split('\n');
+    var w = 0; lines.forEach(function (ln) { w = Math.max(w, ctx.measureText(ln).width); });
+    var lh = L.size * 1.08;
+    return { lines: lines, w: w + L.stroke, h: lh * lines.length, lh: lh };
+  }
+  function bounds(L) {
+    if (L.type === 'text') { var m = textMetrics(L, D.ctx); return { w: m.w, h: m.h }; }
+    return { w: L.w, h: L.fixedH ? L.h : L.w * L.img.naturalHeight / L.img.naturalWidth };
+  }
+
+  /* ---------- drawing ---------- */
+  /* ---------- history (Ctrl+Z / Ctrl+Y) and autosave ---------- */
+  function snapshot() {
+    return { caseKey: D.caseKey, frontOnly: D.frontOnly, look: D.look.key, banner: D.banner, spineText: D.spineText, bg: D.bg, bg2: D.bg2, grad: D.grad,
+      bgImg: D.bgImg, realBanner: D.realBanner, layers: D.layers.map(function (l) { return Object.assign({}, l); }) };
+  }
+  function restore(sn) {
+    D.restoring = true; try { restore2(sn); } finally { D.restoring = false; }
+  }
+  function restore2(sn) {
+    D.caseKey = sn.caseKey; D.frontOnly = sn.frontOnly; D.look = LOOKS.find(function (l) { return l.key === sn.look; }) || LOOKS[0];
+    D.banner = sn.banner; D.spineText = sn.spineText; D.bg = sn.bg; D.bg2 = sn.bg2; D.grad = sn.grad; D.bgImg = sn.bgImg; D.realBanner = sn.realBanner;
+    D.layers = sn.layers.map(function (l) { return Object.assign({}, l); }); D.sel = null;
+    D.bannerIn.value = D.banner; D.spineIn.value = D.spineText || ''; D.bgIn.value = D.bg; D.frontChk.checked = D.frontOnly;
+    renderCases(); markLook(); updateRealBtn(); D.lastFront = null; resizeCanvas(); draw(); showProps();
+  }
+  var histTimer;
+  function remember() { // called after every change; groups quick edits together
+    clearTimeout(histTimer);
+    histTimer = setTimeout(function () {
+      D.undo.push(snapshot()); if (D.undo.length > 60) D.undo.shift(); D.redo = [];
+      autosave();
+    }, 350);
+  }
+  function undo() { if (D.undo.length < 2) return; D.redo.push(D.undo.pop()); restore(D.undo[D.undo.length - 1]); toast('Undo'); }
+  function redo() { var sn = D.redo.pop(); if (!sn) return; D.undo.push(sn); restore(sn); toast('Redo'); }
+
+  var saveTimer;
+  function autosave() {
+    if (!native('cgCachePut')) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      try {
+        var sn = snapshot(), imgs = [];
+        function ref(im) { if (!im) return null; var i = imgs.indexOf(im); if (i < 0) { imgs.push(im); i = imgs.length - 1; } return i; }
+        var out = { v: 1, caseKey: sn.caseKey, frontOnly: sn.frontOnly, look: sn.look, banner: sn.banner, spineText: sn.spineText, bg: sn.bg, bg2: sn.bg2, grad: sn.grad,
+          bgImg: ref(sn.bgImg), realBanner: sn.realBanner ? { look: sn.realBanner.look, layout: sn.realBanner.layout, from: sn.realBanner.from, img: ref(sn.realBanner.img) } : null,
+          layers: sn.layers.map(function (l) { var c = Object.assign({}, l); if (l.img) c.img = ref(l.img); return c; }) };
+        out.images = imgs.map(function (im) {
+          var c = document.createElement('canvas'), k = Math.min(1, 3600 / Math.max(im.naturalWidth, im.naturalHeight));
+          c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); return c.toDataURL('image/png');
+        });
+        window.cgCachePut('design_autosave', JSON.stringify(out));
+      } catch (e) {}
+    }, 1500);
+  }
+  async function loadAutosave() {
+    if (!native('cgCacheGet')) return false;
+    try {
+      var v = await window.cgCacheGet('design_autosave'); if (!v) return false;
+      var o = JSON.parse(v); if (!o.v) return false;
+      var imgs = await Promise.all((o.images || []).map(loadImg));
+      var sn = { caseKey: o.caseKey, frontOnly: o.frontOnly, look: o.look, banner: o.banner, spineText: o.spineText, bg: o.bg, bg2: o.bg2, grad: o.grad,
+        bgImg: o.bgImg == null ? null : imgs[o.bgImg],
+        realBanner: o.realBanner ? { look: o.realBanner.look, layout: o.realBanner.layout, from: o.realBanner.from, img: imgs[o.realBanner.img] } : null,
+        layers: o.layers.map(function (l) { var c = Object.assign({}, l); if (l.type === 'img') c.img = imgs[l.img]; return c; }).filter(function (l) { return l.type !== 'img' || l.img; }) };
+      restore(sn); D.undo = [snapshot()];
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function draw(forExport) {
+    if (!forExport && D.undo && !D.restoring) remember();
+    var ctx = D.ctx, d = dims(), st = D.look, f = frontRect(), sp = spineRect(), bk = backRect();
+    ctx.save();
+    ctx.clearRect(0, 0, d.W, d.H);
+    if (D.grad) { var g = ctx.createLinearGradient(0, 0, 0, d.H); g.addColorStop(0, D.bg); g.addColorStop(1, D.bg2); ctx.fillStyle = g; }
+    else ctx.fillStyle = D.bg;
+    ctx.fillRect(0, 0, d.W, d.H);
+    if (D.bgImg) {
+      var im = D.bgImg, s = Math.max(f.w / im.naturalWidth, f.h / im.naturalHeight), iw = im.naturalWidth * s, ih = im.naturalHeight * s;
+      ctx.save(); ctx.beginPath(); ctx.rect(f.x, f.y, f.w, f.h); ctx.clip();
+      ctx.drawImage(im, f.x + (f.w - iw) / 2, f.y + (f.h - ih) / 2, iw, ih); ctx.restore();
+    }
+    var bh = Math.round(f.h * 0.085);
+    if (sp) { // spine
+      ctx.fillStyle = st.layout === 'none' ? D.bg : (st.layout === 'top' && st.strip !== '#ffffff' ? (st.strip2 || st.strip) : st.strip);
+      ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
+      var col = st.layout !== 'none' ? st.text : (isLight(D.bg) ? '#1d1a24' : '#ffffff');
+      ctx.save(); ctx.translate(sp.x + sp.w / 2, sp.y); ctx.rotate(Math.PI / 2);
+      ctx.fillStyle = col; ctx.textBaseline = 'middle';
+      ctx.font = 'bold ' + Math.round(sp.w * 0.42) + 'px "Segoe UI", Arial, sans-serif';
+      var spineLabel = st.spineText && D.banner === st.banner ? st.spineText : D.banner;
+      if (st.spineOnly) spineLabel = D.banner;
+      if (spineLabel && D.allowDrawn && !(D.realBanner && D.realBanner.look === st.key)) { ctx.textAlign = 'left'; ctx.fillText(spineLabel, sp.w * 0.5, 0); }
+      if (D.spineText) { ctx.font = 'bold ' + Math.round(sp.w * 0.5) + 'px "Arial Black", Arial, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(D.spineText, sp.h * 0.55, 0); }
+      ctx.restore();
+    }
+    D.layers.forEach(function (L) {
+      if (L.placeholder && forExport) return; // untouched "Text" never ends up in the saved cover
+      ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(L.rot * Math.PI / 180);
+      if (L.placeholder) ctx.globalAlpha = 0.4;
+      if (L.type === 'text') {
+        var m = textMetrics(L, ctx);
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+        m.lines.forEach(function (ln, i) {
+          var y = -m.h / 2 + m.lh * (i + 0.5);
+          if (L.stroke > 0) { ctx.strokeStyle = L.strokeColor; ctx.lineWidth = L.stroke; ctx.strokeText(ln, 0, y); }
+          ctx.fillStyle = L.color; ctx.fillText(ln, 0, y);
+        });
+      } else { var b = bounds(L); ctx.globalAlpha = L.opacity; ctx.drawImage(L.img, -b.w / 2, -b.h / 2, b.w, b.h); }
+      ctx.restore();
+    });
+    // console strip goes on top, like on real covers
+    drawConsoleStrip(ctx, st, f, bk, sp);
+    if (!forExport) {
+      if (sp) {
+        ctx.setLineDash([18, 14]); ctx.strokeStyle = 'rgba(255,0,120,.65)'; ctx.lineWidth = Math.max(3, d.W / 800);
+        [sp.x, sp.x + sp.w].forEach(function (x) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, d.H); ctx.stroke(); });
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,0,120,.65)'; ctx.font = 'bold ' + Math.round(d.H * 0.02) + 'px Segoe UI'; ctx.textAlign = 'center';
+        ctx.fillText('BACK', bk.x + bk.w / 2, d.H - d.H * 0.02); ctx.fillText('FRONT', f.x + f.w / 2, d.H - d.H * 0.02);
+      }
+      (D.guides || []).forEach(function (gd) {
+        ctx.save(); ctx.strokeStyle = '#00e5ff'; ctx.lineWidth = Math.max(3, d.W / 900); ctx.beginPath();
+        if (gd.x != null) { ctx.moveTo(gd.x, 0); ctx.lineTo(gd.x, d.H); } else { ctx.moveTo(f.x, gd.y); ctx.lineTo(f.x + f.w, gd.y); }
+        ctx.stroke(); ctx.restore();
+      });
+      if (D.sel) {
+        var bb = bounds(D.sel);
+        ctx.save(); ctx.translate(D.sel.x, D.sel.y); ctx.rotate(D.sel.rot * Math.PI / 180);
+        ctx.setLineDash([16, 10]); ctx.strokeStyle = '#ffb703'; ctx.lineWidth = Math.max(4, d.W / 600);
+        ctx.strokeRect(-bb.w / 2 - 10, -bb.h / 2 - 10, bb.w + 20, bb.h + 20); ctx.restore();
+      }
+    }
+    ctx.restore();
+    if (caseOf(D.caseKey).disc) discMask(ctx, d, forExport);
+  }
+  function discMask(ctx, d, forExport) {
+    var cx = d.W / 2, cy = d.H / 2, R = d.W / 2, hole = d.W * (15 / 120) / 2 * 2.2; // ~33 mm clear hub area
+    ctx.save();
+    ctx.globalCompositeOperation = 'destination-in';
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.arc(cx, cy, d.W * (7.5 / 120), 0, Math.PI * 2, true); ctx.fill('evenodd');
+    ctx.restore();
+    if (!forExport) {
+      ctx.save(); ctx.setLineDash([12, 10]); ctx.strokeStyle = 'rgba(255,0,120,.6)'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(cx, cy, hole, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function stripSize(st, f) { return st.layout === 'right' ? Math.round(f.w * 0.085) : Math.round(f.h * 0.085); }
+  function drawConsoleStrip(ctx, st, f, bk, sp) {
+    if (st.layout === 'none') return;
+    var RB = D.realBanner && D.realBanner.look === st.key ? D.realBanner : null;
+    var sz = stripSize(st, f);
+    if (RB && RB.layout === 'spine') {
+      if (!sp) return;
+      var hh = RB.img.naturalHeight * sp.w / RB.img.naturalWidth;
+      ctx.drawImage(RB.img, sp.x, sp.y, sp.w, Math.min(sp.h, hh));
+      return;
+    }
+    if (!RB && !D.allowDrawn) return; // never show a remake unless asked
+    if (st.layout === 'spine') return; // nothing on the front for these
+    if (RB) { // the genuine strip, cut from a real cover
+      if (RB.layout === 'right') { var w = Math.min(f.w * 0.2, f.h * RB.img.naturalWidth / RB.img.naturalHeight); ctx.drawImage(RB.img, f.x + f.w - w, f.y, w, f.h); }
+      else if (RB.layout === 'left') { var wl = Math.min(f.w * 0.2, f.h * RB.img.naturalWidth / RB.img.naturalHeight); ctx.drawImage(RB.img, f.x, f.y, wl, f.h); }
+      else if (RB.layout === 'wii') {
+        var tw = f.w * 0.28, th = tw * RB.img.naturalHeight / RB.img.naturalWidth;
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(f.x, f.y, f.w, f.h * 0.022);
+        ctx.drawImage(RB.img, f.x + f.w - tw, f.y, tw, th);
+      }
+      else { var h = Math.min(f.h * 0.25, f.w * RB.img.naturalHeight / RB.img.naturalWidth); ctx.drawImage(RB.img, f.x, f.y, f.w, h); }
+      return;
+    }
+    ctx.save();
+    if (st.layout === 'wii') { // thin white band + rounded white tab top-right with the Wii wordmark
+      ctx.fillStyle = '#ffffff'; ctx.fillRect(f.x, f.y, f.w, f.h * 0.022);
+      var tw2 = f.w * 0.26, th2 = f.h * 0.105, tx2 = f.x + f.w - tw2;
+      ctx.beginPath(); ctx.moveTo(tx2 - th2 * 0.6, f.y); ctx.quadraticCurveTo(tx2, f.y, tx2, f.y + th2 * 0.5);
+      ctx.quadraticCurveTo(tx2, f.y + th2, tx2 + th2 * 0.5, f.y + th2); ctx.lineTo(f.x + f.w, f.y + th2); ctx.lineTo(f.x + f.w, f.y); ctx.closePath(); ctx.fill();
+      if (D.banner) { ctx.fillStyle = st.text; ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+        ctx.font = st.weight + ' ' + Math.round(th2 * 0.62) + 'px ' + st.font; ctx.fillText(D.banner, tx2 + tw2 * 0.55, f.y + th2 * 0.52); }
+      ctx.restore(); return;
+    }
+    if (st.layout === 'left') {
+      var sl = Math.round(f.w * (STRIP[st.key] || 0.09));
+      ctx.fillStyle = st.strip; ctx.fillRect(f.x, f.y, sl, f.h);
+      if (st.edge) { ctx.fillStyle = st.edge; ctx.fillRect(f.x + sl - Math.max(2, sl * 0.03), f.y, Math.max(2, sl * 0.03), f.h); }
+      if (D.banner) {
+        ctx.fillStyle = st.text; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        ctx.font = (st.weight || '900') + ' ' + Math.round(sl * 0.45) + 'px ' + st.font;
+        if (st.down) { ctx.translate(f.x + sl / 2, f.y + f.h * 0.04); ctx.rotate(Math.PI / 2); if (st.dot) { ctx.beginPath(); ctx.arc(sl * 0.25, 0, sl * 0.25, 0, Math.PI * 2); ctx.fill(); } ctx.fillText(D.banner, st.dot ? sl * 0.65 : 0, 0); }
+        else { ctx.translate(f.x + sl / 2, f.y + f.h * 0.96); ctx.rotate(-Math.PI / 2); ctx.fillText(D.banner, 0, 0); }
+      }
+      ctx.restore(); return;
+    }
+    if (st.layout === 'right') {
+      var x0 = f.x + f.w - sz;
+      ctx.fillStyle = st.strip; ctx.fillRect(x0, f.y, sz, f.h);
+      if (st.edge) { ctx.fillStyle = st.edge; ctx.fillRect(x0, f.y, Math.max(2, sz * 0.03), f.h); }
+      if (D.banner) {
+        ctx.fillStyle = st.text; ctx.textBaseline = 'middle';
+        if (st.layout === 'right') { // reads bottom-to-top like real 3DS inserts
+          ctx.translate(x0 + sz / 2, f.y + f.h * 0.5); ctx.rotate(-Math.PI / 2);
+          ctx.font = (st.weight || '900') + ' ' + Math.round(sz * 0.5) + 'px ' + st.font; ctx.textAlign = 'center';
+          ctx.fillText(D.banner, f.h * 0.28, 0);
+        } else { // Wii: logo sits flat at the top of the strip
+          ctx.font = (st.weight || '700') + ' ' + Math.round(sz * 0.48) + 'px ' + st.font; ctx.textAlign = 'center';
+          ctx.fillText(D.banner, x0 + sz / 2, f.y + sz * 0.62);
+        }
+      }
+    } else {
+      if (st.strip2) { var g = ctx.createLinearGradient(0, f.y, 0, f.y + sz); g.addColorStop(0, st.strip); g.addColorStop(1, st.strip2); ctx.fillStyle = g; } else ctx.fillStyle = st.strip;
+      ctx.fillRect(f.x, f.y, f.w, sz);
+      if (st.edge) { ctx.fillStyle = st.edge; ctx.fillRect(f.x, f.y + sz - sz * 0.04, f.w, sz * 0.04); }
+      if (D.banner) {
+        var tx = f.x + f.w * 0.045;
+        if (st.dot) { ctx.fillStyle = st.dot; ctx.beginPath(); ctx.arc(tx + sz * 0.25, f.y + sz / 2, sz * 0.25, 0, Math.PI * 2); ctx.fill(); tx += sz * 0.65; }
+        ctx.fillStyle = st.text; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+        ctx.font = (st.weight || '900') + ' ' + Math.round(sz * 0.5) + 'px ' + st.font;
+        ctx.fillText(D.banner, tx, f.y + sz * 0.52);
+        if (st.right2) { ctx.textAlign = 'right'; ctx.font = '600 ' + Math.round(sz * 0.26) + 'px "Segoe UI",Arial'; ctx.fillText(st.right2, f.x + f.w * 0.96, f.y + sz * 0.52); }
+      }
+    }
+    ctx.restore();
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+  }
+
+  /* ---------- mouse ---------- */
+  function toCanvas(e, cv) {
+    cv = cv || D.canvas; var r = cv.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * cv.width / r.width, y: (e.clientY - r.top) * cv.height / r.height };
+  }
+  function hit(p) {
+    for (var i = D.layers.length - 1; i >= 0; i--) {
+      var L = D.layers[i], b = bounds(L), a = -L.rot * Math.PI / 180, dx = p.x - L.x, dy = p.y - L.y;
+      var rx = dx * Math.cos(a) - dy * Math.sin(a), ry = dx * Math.sin(a) + dy * Math.cos(a);
+      if (Math.abs(rx) <= b.w / 2 + 10 && Math.abs(ry) <= b.h / 2 + 10) return L;
+    }
+    return null;
+  }
+  function onDown(e) { var p = toCanvas(e), L = hit(p); D.sel = L; if (L) D.drag = { dx: p.x - L.x, dy: p.y - L.y }; draw(); showProps(); }
+  function focusWords() { setTimeout(function () { var t = D.props.querySelector('.dz-words'); if (t) t.focus(); }, 0); }
+  function onMove(e) {
+    if (!D || !D.drag || !D.sel) return;
+    var p = toCanvas(e), x = p.x - D.drag.dx, y = p.y - D.drag.dy, f = frontRect(), tol = f.w * 0.015;
+    D.guides = [];
+    if (!e.altKey) { // hold Alt to move freely
+      var cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+      if (Math.abs(x - cx) < tol) { x = cx; D.guides.push({ x: cx }); }
+      if (Math.abs(y - cy) < tol) { y = cy; D.guides.push({ y: cy }); }
+    }
+    D.sel.x = x; D.sel.y = y; draw();
+  }
+  function onWheel(e) {
+    if (!D.sel) return; e.preventDefault();
+    var k = e.deltaY < 0 ? 1.06 : 1 / 1.06;
+    if (D.sel.type === 'text') D.sel.size = Math.max(10, Math.min(3000, D.sel.size * k)); else { D.sel.w = Math.max(20, Math.min(9000, D.sel.w * k)); if (D.sel.fixedH) D.sel.h *= k; }
+    draw(); showProps();
+  }
+
+  /* ---------- properties ---------- */
+  function showProps() {
+    var P = D.props; P.innerHTML = '';
+    var L = D.sel;
+    if (!L) { P.appendChild(el('div', { class: 'dz-hint', text: 'Select something on the cover to edit it.' })); return; }
+    P.appendChild(el('h4', { text: L.type === 'text' ? 'Text' : 'Logo / picture' }));
+    var r = function () { draw(); };
+    var fh = frontRect().h;
+    if (L.type === 'text') {
+      var ta = el('textarea', { rows: '3', class: 'dz-words', placeholder: 'Text', oninput: function (e) {
+        if (e.target.value) { L.text = e.target.value; L.placeholder = false; } else { L.text = 'Text'; L.placeholder = true; }
+        r();
+      } }, [L.placeholder ? '' : L.text]);
+      P.appendChild(field('Words', ta));
+      var fs = el('select', { onchange: function (e) { L.font = e.target.value; r(); } });
+      FONTS.forEach(function (f) { var o = el('option', { value: f, text: f }); if (f === L.font) o.selected = true; fs.appendChild(o); });
+      P.appendChild(field('Font', fs));
+      P.appendChild(field('Size', slider(10, Math.round(fh * 0.4), L.size, function (v) { L.size = v; r(); })));
+      P.appendChild(el('div', { class: 'dz-row' }, [
+        field('Colour', el('input', { type: 'color', value: L.color, oninput: function (e) { L.color = e.target.value; r(); } })),
+        field('Outline', el('input', { type: 'color', value: L.strokeColor, oninput: function (e) { L.strokeColor = e.target.value; r(); } }))]));
+      P.appendChild(field('Outline thickness', slider(0, Math.round(fh * 0.03), L.stroke, function (v) { L.stroke = v; r(); })));
+    } else {
+      P.appendChild(field('Size', slider(20, Math.round(dims().W), L.w, function (v) { if (L.fixedH) L.h *= v / L.w; L.w = v; r(); })));
+      P.appendChild(field('See-through', slider(10, 100, L.opacity * 100, function (v) { L.opacity = v / 100; r(); })));
+    }
+    P.appendChild(field('Rotate', slider(-180, 180, L.rot, function (v) { L.rot = v; r(); })));
+    P.appendChild(el('div', { class: 'dz-row wrap' }, [
+      el('button', { class: 'dz-btn sm', text: '⬆ Front', onclick: function () { move(1); } }),
+      el('button', { class: 'dz-btn sm', text: '⬇ Back', onclick: function () { move(-1); } }),
+      el('button', { class: 'dz-btn sm', text: '⧉ Copy', onclick: function () { var c = Object.assign({}, L); c.x += 40; c.y += 40; D.layers.push(c); D.sel = c; draw(); showProps(); } }),
+      el('button', { class: 'dz-btn sm', text: '↔ Centre', onclick: function () { var f = frontRect(); L.x = f.x + f.w / 2; draw(); } }),
+      el('button', { class: 'dz-btn sm red', text: '🗑 Delete', onclick: removeSel })]));
+  }
+  function move(dir) { var i = D.layers.indexOf(D.sel), j = i + dir; if (j < 0 || j >= D.layers.length) return; D.layers.splice(i, 1); D.layers.splice(j, 0, D.sel); draw(); }
+  function slider(min, max, val, cb) {
+    var out = el('span', { class: 'dz-val', text: String(Math.round(val)) });
+    var s = el('input', { type: 'range', min: String(min), max: String(Math.max(max, Math.round(val))), value: String(Math.round(val)), oninput: function (e) { out.textContent = e.target.value; cb(+e.target.value); } });
+    return el('span', { class: 'dz-slider' }, [s, out]);
+  }
+
+
+  /* ---------- game library: fronts + automatic logos ---------- */
+  async function libSearch() {
+    var q = D.libSearch.value.trim();
+    D.libResults.innerHTML = '';
+    if (!q) { D.libStatus.textContent = ''; return; }
+    if (!window.__cgLib) { D.libStatus.textContent = 'Game library is not available here.'; return; }
+    D.libStatus.textContent = 'Searching…';
+    try {
+      var res = await window.__cgLib.search(q, function (m) { D.libStatus.textContent = m; }, D.libFilter);
+      if (D.libSearch.value.trim() !== q) return;
+      D.libStatus.textContent = res.length ? (window.__cgLib.offline ? 'Offline: only games you saved for offline' : res.length + (res.length === 40 ? '+' : '') + ' games') : 'No games found' + (window.__cgLib.offline ? ' in your offline library' : '');
+      res.slice(0, 12).forEach(function (g) {
+        D.libResults.appendChild(el('button', { class: 'dz-res', onclick: function () { openGamePieces(g); }, onmouseenter: function () { window.__cgLib.prefetch(g); } }, [
+          el('span', { class: 'dz-plat', style: 'background:' + window.__cgLib.color(g.p), text: window.__cgLib.label(g.p) }), g.t]));
+      });
+    } catch (e) { D.libStatus.textContent = e.verify ? 'The Cover Project wants its human check. Close the cover maker and press "Do the check".' : 'Could not search: ' + e.message; }
+  }
+
+  async function openGamePieces(g) {
+    var P = D.pieces; P.innerHTML = '';
+    P.appendChild(el('div', { class: 'dz-ptitle', text: g.t + ' · ' + window.__cgLib.label(g.p) }));
+    var status = el('div', { class: 'dz-hint', text: 'Getting the cover…' }); P.appendChild(status);
+    try {
+      var token = D.piecesToken = {};
+      var covers = await window.__cgLib.covers(g, true);
+      if (token !== D.piecesToken) return;
+      if (!covers.length) { status.textContent = 'No cover image for this one.'; return; }
+      status.remove();
+      await addCoverPieces(g, covers[0], 0, 1);
+      var extra = covers.length - 1 + window.__cgLib.moreCount(g);
+      if (extra > 0 && token === D.piecesToken) {
+        var moreBtn = el('button', { class: 'dz-btn sm wide', text: '+ Other covers / regions', onclick: async function () {
+          moreBtn.textContent = 'Loading…'; moreBtn.disabled = true;
+          var all = await window.__cgLib.covers(g);
+          moreBtn.remove();
+          for (var i = 1; i < Math.min(all.length, 6); i++) await addCoverPieces(g, all[i], i, all.length);
+        } });
+        P.appendChild(moreBtn);
+      }
+    } catch (e) { status.textContent = 'Could not get the cover: ' + (e.message || e); }
+  }
+
+  async function addCoverPieces(g, cover, i, total) {
+    var P = D.pieces;
+    var previewUses = [];
+    var row = el('div', { class: 'dz-prow' });
+    var note = el('div', { class: 'dz-hint dz-note', text: 'Getting the cover…' });
+    var body = el('div');
+    row.append(note, body);
+    P.appendChild(row);
+    var t0 = Date.now(), done = false;
+    var tick = setInterval(function () {
+      if (done) return;
+      var sec = Math.round((Date.now() - t0) / 1000);
+      note.textContent = (body.childNodes.length ? 'Preview ready — full quality downloading… ' : 'Downloading the cover… ') + sec + 's' + (sec > 8 ? ' (print-size covers are big, hang on)' : '');
+    }, 500);
+
+    // 1) instant: build pieces from the small preview picture the site already shows
+    if (cover.img && !cover.file && window.__cgThumb) {
+      window.__cgThumb(cover.img).then(function (src) { return src ? loadImg(src) : null; })
+        .then(function (thumb) { if (thumb && !done) renderPieces(thumb, true); })
+        .catch(function () {});
+    }
+    // 2) full quality
+    try {
+      var url = await window.__cgLib.image(cover, g, i);
+      var img = await loadImg(url);
+      done = true; clearInterval(tick);
+      renderPieces(img, false);
+      note.textContent = total > 1 ? (cover.label || 'Cover ' + (i + 1)) : '';
+      if (!note.textContent) note.remove();
+    } catch (e) {
+      done = true; clearInterval(tick);
+      note.textContent = body.childNodes.length ? 'Full size failed (' + (e.message || e) + ') — the preview pieces still work.' : 'Could not get this cover: ' + (e.message || e);
+    }
+
+    function renderPieces(img, preview) {
+      var pc, lk = LOOKS.find(function (x) { return x.lib === g.p; });
+      try { pc = autoPieces(img, lk); } catch (e) { return; }
+      body.innerHTML = '';
+      var grid = el('div', { class: 'dz-pgrid' });
+      function tile(title, canvas, onUse) {
+        var src; try { src = canvas.toDataURL('image/png'); } catch (e) { return; }
+        grid.appendChild(el('button', { class: 'dz-piece' + (preview ? ' prev' : ''), title: preview ? 'Preview quality - full quality is on its way' : 'Add to my cover', onclick: onUse },
+          [el('img', { src: src }), el('span', { text: title })]));
+      }
+      if (!preview && previewUses.length) { // swap preview-quality layers for the full-quality pieces
+        previewUses.forEach(function (u) {
+          var src = u.role === 'clogo' ? clogoFull() : pc[u.role];
+          if (src && D.layers.indexOf(u.L) >= 0) canvasToImg(src).then(function (im) { u.L.img = im; draw(); });
+        });
+        previewUses = [];
+        toast('Upgraded to full quality');
+      }
+      function track(role) { if (preview && D.sel) previewUses.push({ L: D.sel, role: role }); }
+      function clogoFull() { var b2 = lk ? cropBanner(img, lk.layout, lk.key) : null; return b2 ? consoleLogo(b2, lk) : null; }
+      tile('Logo', pc.logo, function () { canvasToImg(pc.logo).then(function (im) { addImage(im); track('logo'); }); });
+      var ban = lk ? cropBanner(img, lk.layout, lk.key) : null;
+      if (ban && lk) { var clogo = consoleLogo(ban, lk); tile(lk.name + ' logo', clogo, function () { canvasToImg(clogo).then(function (im) { addImage(im); track('clogo'); }); }); }
+      tile('Front', pc.front, function () { canvasToImg(pc.front).then(function (im) { var f = frontRect(); var L = { type: 'img', img: im, x: f.x + f.w / 2, y: f.y + f.h / 2, w: f.w, rot: 0, opacity: 1 }; D.layers.push(L); D.sel = L; track('front'); draw(); showProps(); }); });
+      tile('Whole cover', pc.whole, function () { canvasToImg(pc.whole).then(function (im) { addImage(im); track('whole'); }); });
+      if (pc.back) tile('Back', pc.back, function () { placeInto(pc.back, backRect(), 'back'); });
+      if (pc.spine) tile('Spine', pc.spine, function () { placeInto(pc.spine, spineRect(), 'spine'); });
+      if (ban && lk) tile('Real banner', ban, function () {
+        canvasToImg(ban).then(function (im) { setLook(lk); D.realBanner = { look: lk.key, img: im, layout: lk.layout, from: g.t }; updateRealBtn(); draw(); });
+      });
+      body.appendChild(grid);
+      body.appendChild(el('div', { class: 'dz-row' }, [
+        el('button', { class: 'dz-btn sm', text: '✂ Copy a different bit', onclick: function () { showCutter(img, g.t, pc.logoBox); } }),
+        el('button', { class: 'dz-btn sm', text: '💾 Save logo', onclick: function () { saveLogoCanvas(pc.logo, g.t); } }),
+        el('button', { class: 'dz-btn sm', text: '🌄 As background', onclick: function () { canvasToImg(pc.front).then(function (im) { D.bgImg = im; draw(); }); } })
+      ]));
+    }
+  }
+
+  // Fill the back or spine area of the design with a piece (stretched to fit exactly).
+  function placeInto(canvas, rect, what) {
+    if (!rect) { toast('Turn off "Front cover only" to use the ' + what); return; }
+    canvasToImg(canvas).then(function (im) {
+      var L = { type: 'img', img: im, x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h, fixedH: true, rot: 0, opacity: 1 };
+      D.layers.unshift(L); D.sel = L; draw(); showProps();
+    });
+  }
+
+  // EAN-13 barcode drawn from scratch (random valid number).
+  function barcode() {
+    var digits = '50', i;
+    for (i = 0; i < 10; i++) digits += Math.floor(Math.random() * 10);
+    var sum = 0; for (i = 0; i < 12; i++) sum += (+digits[i]) * (i % 2 ? 3 : 1);
+    digits += (10 - sum % 10) % 10;
+    var L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+    var G = ['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'];
+    var R = ['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'];
+    var P = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+    var bits = '101', par = P[+digits[0]];
+    for (i = 1; i <= 6; i++) bits += (par[i - 1] === 'L' ? L : G)[+digits[i]];
+    bits += '01010';
+    for (i = 7; i <= 12; i++) bits += R[+digits[i]];
+    bits += '101';
+    var m = 6, qz = 11 * m, h = 70 * m, c = document.createElement('canvas');
+    c.width = bits.length * m + qz * 2; c.height = h + 14 * m;
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+    for (i = 0; i < bits.length; i++) if (bits[i] === '1') {
+      var guard = i < 3 || (i >= 45 && i < 50) || i >= 92;
+      x.fillRect(qz + i * m, 4 * m, m, guard ? h + m : h - 4 * m);
+    }
+    x.font = (9 * m) + 'px Consolas, "Courier New", monospace'; x.textBaseline = 'top'; x.textAlign = 'center';
+    x.fillText(digits[0], qz / 2, h + m);
+    x.fillText(digits.slice(1, 7), qz + 24 * m, h + m);
+    x.fillText(digits.slice(7), qz + 70 * m, h + m);
+    return c;
+  }
+  function addBarcode() {
+    var c = barcode(), b = backRect() || frontRect();
+    canvasToImg(c).then(function (im) {
+      var L = { type: 'img', img: im, x: b.x + b.w * 0.8, y: b.y + b.h * 0.9, w: b.w * 0.26, rot: 0, opacity: 1 };
+      D.layers.push(L); D.sel = L; draw(); showProps();
+    });
+  }
+
+  function canvasToImg(c) { return new Promise(function (res) { c.toBlob(function (b) { loadImg(URL.createObjectURL(b)).then(res); }, 'image/png'); }); }
+  function saveLogoCanvas(c, name, quiet) {
+    if (!native('cgLogoSave')) return toast('Saving logos needs the desktop app');
+    var b64 = c.toDataURL('image/png').split(',')[1];
+    window.cgLogoSave(name, b64).then(function () { refreshLogos(); if (!quiet) toast('Logo saved to My logos'); }, function (e) { toast('Could not save: ' + e); });
+  }
+
+  // Find the front panel of a full-wrap cover, then guess where the title logo is
+  // by looking for the band with the most sharp edges (logos are high-contrast).
+  function autoPieces(img, lk) {
+    var W = img.naturalWidth, H = img.naturalHeight;
+    var fx = 0, fw = W;
+    if (W / H > 1.15) { fx = Math.round(W * 0.525); fw = W - fx; } // back | spine | front
+    var whole = scaled(img, 0, 0, W, H, 6000);
+    var back = W / H > 1.15 ? scaled(img, 0, 0, Math.round(W * 0.475), H, 6000) : null;
+    var spine = W / H > 1.15 ? scaled(img, Math.round(W * 0.475), 0, Math.round(W * 0.05), H, 6000) : null;
+    var front = scaled(img, fx, 0, fw, H, 6000);
+    // analyse a small copy
+    var s = Math.min(1, 320 / fw), w = Math.max(8, Math.round(fw * s)), h = Math.max(8, Math.round(H * s));
+    var a = document.createElement('canvas'); a.width = w; a.height = h;
+    var ax = a.getContext('2d'); ax.drawImage(img, fx, 0, fw, H, 0, 0, w, h);
+    var d = ax.getImageData(0, 0, w, h).data, gray = new Float32Array(w * h);
+    for (var p = 0; p < w * h; p++) gray[p] = d[p * 4] * 0.3 + d[p * 4 + 1] * 0.59 + d[p * 4 + 2] * 0.11;
+    var edge = new Uint8Array(w * h);
+    for (var y = 1; y < h - 1; y++) for (var x = 1; x < w - 1; x++) {
+      var i = y * w + x, gx = Math.abs(gray[i + 1] - gray[i - 1]), gy = Math.abs(gray[i + w] - gray[i - w]);
+      if (gx + gy > 60) edge[i] = 1;
+    }
+    var exp = lk ? (STRIP[lk.key] || 0.09) : 0.09;
+    var r0 = Math.round(h * (lk && (lk.layout === 'top' || lk.layout === 'wii') ? (lk.layout === 'wii' ? 0.04 : exp * 1.25) : 0.04)), r1 = Math.round(h * 0.7), wh = Math.max(4, Math.round(h * 0.2));
+    var cEnd = lk && lk.layout === 'right' ? Math.round(w * (1 - exp * 1.2)) : Math.round(w * 0.96);
+    var cStart = lk && lk.layout === 'left' ? Math.round(w * exp * 1.2) : Math.round(w * 0.04);
+    var rowE = new Float32Array(h);
+    for (y = r0; y < r1; y++) { var c = 0; for (x = cStart; x < cEnd; x++) c += edge[y * w + x]; rowE[y] = c / w; }
+    var best = r0, bestSum = -1;
+    for (y = r0; y + wh < r1; y++) {
+      var sum = 0; for (var k = 0; k < wh; k++) sum += rowE[y + k];
+      sum *= 1 + 0.35 * (1 - (y - r0) / (r1 - r0)); // titles tend to sit near the top
+      if (sum > bestSum) { bestSum = sum; best = y; }
+    }
+    var maxR = 0; for (y = best; y < best + wh; y++) maxR = Math.max(maxR, rowE[y]);
+    var y0 = best, y1 = best + wh;
+    while (y0 > r0 && rowE[y0 - 1] > maxR * 0.2) y0--;
+    while (y1 < r1 && rowE[y1] > maxR * 0.2) y1++;
+    var colE = new Float32Array(w), maxC = 0;
+    for (x = 0; x < cEnd; x++) { c = 0; for (y = y0; y < y1; y++) c += edge[y * w + x]; colE[x] = c; maxC = Math.max(maxC, c); }
+    var x0 = cStart, x1 = cEnd - 1;
+    while (x0 < w - 1 && colE[x0] < maxC * 0.12) x0++;
+    while (x1 > x0 && colE[x1] < maxC * 0.12) x1--;
+    var pad = Math.round(h * 0.015);
+    x0 = Math.max(0, x0 - pad); x1 = Math.min(w - 1, x1 + pad); y0 = Math.max(0, y0 - pad); y1 = Math.min(h - 1, y1 + pad);
+    if (x1 - x0 < w * 0.2) { x0 = Math.round(w * 0.05); x1 = Math.round(w * 0.95); }
+    var box = { x: fx + x0 / s, y: y0 / s, w: (x1 - x0) / s, h: (y1 - y0) / s };
+    var k2 = Math.min(1, 3000 / Math.max(box.w, box.h));
+    var logo = document.createElement('canvas'); logo.width = Math.round(box.w * k2); logo.height = Math.round(box.h * k2);
+    var lx = logo.getContext('2d'); lx.drawImage(img, box.x, box.y, box.w, box.h, 0, 0, logo.width, logo.height);
+    removeBackground(lx, logo.width, logo.height, 45);
+    return { whole: whole, front: front, back: back, spine: spine, logo: trim(logo), logoBox: box };
+  }
+  function scaled(img, sx, sy, sw, sh, max) {
+    var k = Math.min(1, max / Math.max(sw, sh)), c = document.createElement('canvas');
+    c.width = Math.round(sw * k); c.height = Math.round(sh * k);
+    c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  /* ---------- My logos ---------- */
+  async function refreshLogos() {
+    var G = D.logoGrid; G.innerHTML = '';
+    if (!native('cgLogoList')) { G.appendChild(el('div', { class: 'dz-hint', text: '(saved logos need the desktop app)' })); return; }
+    var names = await window.cgLogoList();
+    if (!names.length) { G.appendChild(el('div', { class: 'dz-empty', text: 'No logos yet — cut some out!' })); return; }
+    for (var n of names.slice(0, 120)) {
+      (function (name) {
+        var tile = el('div', { class: 'dz-logo', title: name.replace(/^\d+_|\.png$/g, '') });
+        var img = el('img', {});
+        tile.append(img,
+          el('button', { class: 'dz-del', text: '✕', title: 'Delete', onclick: async function (e) {
+            e.stopPropagation(); if (!confirm('Delete this logo?')) return; await window.cgLogoDelete(name); refreshLogos(); } }));
+        tile.addEventListener('click', function () { loadImg(img.src).then(addImage); });
+        G.appendChild(tile);
+        window.cgLogoRead(name).then(function (b64) { img.src = 'data:image/png;base64,' + b64; });
+      })(n);
+    }
+  }
+
+  /* ---------- logo cutter ---------- */
+  function cutFrom(url, name) {
+    open();
+    D.root.classList.remove('hidden');
+    loadImg(url).then(function (img) { showCutter(img, name || 'logo'); }).catch(function () { toast('Could not open that picture'); });
+  }
+
+  function showCutter(img, name, startBox) {
+    var C = D.cutter = { img: img, sel: null, drag: null, tol: 40, remove: true };
+    var maxSide = 1600, s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+    if (startBox) C.sel = { x: startBox.x * s, y: startBox.y * s, w: startBox.w * s, h: startBox.h * s };
+    var cv = el('canvas', { class: 'cz-canvas' });
+    cv.width = Math.round(img.naturalWidth * s); cv.height = Math.round(img.naturalHeight * s);
+    C.scale = s; C.cv = cv; C.ctx = cv.getContext('2d');
+    var prev = el('canvas', { class: 'cz-prev' });
+    C.prev = prev;
+    var tolOut = el('span', { class: 'dz-val', text: '40' });
+    var removeChk = el('input', { type: 'checkbox', checked: 'checked', onchange: function (e) { C.remove = e.target.checked; preview(); } });
+    var tolIn = el('input', { type: 'range', min: '0', max: '120', value: '40', oninput: function (e) { C.tol = +e.target.value; tolOut.textContent = e.target.value; preview(); } });
+    var nameIn = el('input', { type: 'text', value: name.slice(0, 40) });
+
+    var wrap = el('div', { class: 'cz', 'data-cg': '1' }, [
+      el('div', { class: 'cz-box' }, [
+        el('div', { class: 'dz-top' }, [
+          el('div', { class: 'dz-title', text: '✂ Copy a bit' }),
+          el('div', { class: 'dz-hint', text: 'Drag a box around any part: a logo, a character, the console banner…' }),
+          el('div', { style: 'flex:1' }),
+          el('button', { class: 'dz-btn', text: '🌄 Use whole cover as background', onclick: function () { D.bgImg = img; close(); draw(); } }),
+          el('button', { class: 'dz-btn', text: '✕ Cancel', onclick: close })
+        ]),
+        el('div', { class: 'cz-main' }, [
+          el('div', { class: 'cz-stage' }, [cv]),
+          el('div', { class: 'cz-side' }, [
+            el('h4', { text: 'Preview' }), prev,
+            el('label', { class: 'dz-chk' }, [removeChk, ' Remove the background around it']),
+            el('label', { class: 'dz-field' }, [el('span', { text: 'How much background to remove' }), el('span', { class: 'dz-slider' }, [tolIn, tolOut])]),
+            el('div', { class: 'dz-hint', text: 'Tip: if bits of the logo vanish, lower it. If the background is still there, raise it.' }),
+            field('Name', nameIn),
+            el('button', { class: 'dz-btn gold wide', text: '➕ Put on my cover + save to My logos', onclick: function () { finish(true); } }),
+            el('button', { class: 'dz-btn wide', text: 'Put on my cover only', onclick: function () { finish(false); } })
+          ])
+        ])
+      ])
+    ]);
+    document.body.appendChild(wrap);
+    C.wrap = wrap;
+    paint(); preview();
+
+    cv.addEventListener('pointerdown', function (e) { var p = toCanvas(e, cv); C.drag = p; C.sel = { x: p.x, y: p.y, w: 0, h: 0 }; paint(); });
+    C.mm = function (e) {
+      if (!C.drag) return; var p = toCanvas(e, cv);
+      C.sel = { x: Math.max(0, Math.min(C.drag.x, p.x)), y: Math.max(0, Math.min(C.drag.y, p.y)), w: Math.abs(p.x - C.drag.x), h: Math.abs(p.y - C.drag.y) };
+      C.sel.w = Math.min(C.sel.w, cv.width - C.sel.x); C.sel.h = Math.min(C.sel.h, cv.height - C.sel.y);
+      paint();
+    };
+    C.mu = function () { if (C.drag) { C.drag = null; preview(); } };
+    window.addEventListener('pointermove', C.mm); window.addEventListener('pointerup', C.mu);
+
+    function close() {
+      window.removeEventListener('mousemove', C.mm); window.removeEventListener('mouseup', C.mu);
+      wrap.remove(); D.cutter = null;
+    }
+    function paint() {
+      var x = C.ctx; x.drawImage(img, 0, 0, cv.width, cv.height);
+      if (C.sel && C.sel.w > 2) {
+        x.save(); x.fillStyle = 'rgba(0,0,0,.55)';
+        x.beginPath(); x.rect(0, 0, cv.width, cv.height); x.rect(C.sel.x, C.sel.y, C.sel.w, C.sel.h); x.fill('evenodd');
+        x.setLineDash([10, 6]); x.strokeStyle = '#ffd23f'; x.lineWidth = 3; x.strokeRect(C.sel.x, C.sel.y, C.sel.w, C.sel.h); x.restore();
+      }
+    }
+    function cutCanvas() {
+      if (!C.sel || C.sel.w < 6 || C.sel.h < 6) return null;
+      var sx = C.sel.x / C.scale, sy = C.sel.y / C.scale, sw = C.sel.w / C.scale, sh = C.sel.h / C.scale;
+      var k = Math.min(1, 1400 / Math.max(sw, sh));
+      var out = document.createElement('canvas');
+      out.width = Math.max(1, Math.round(sw * k)); out.height = Math.max(1, Math.round(sh * k));
+      var o = out.getContext('2d'); o.drawImage(img, sx, sy, sw, sh, 0, 0, out.width, out.height);
+      if (C.remove) removeBackground(o, out.width, out.height, C.tol);
+      return out;
+    }
+    function preview() {
+      var out = cutCanvas(), p = C.prev, pc = p.getContext('2d');
+      p.width = 260; p.height = 180; pc.clearRect(0, 0, 260, 180);
+      if (!out) { pc.fillStyle = '#6f6a7d'; pc.font = '13px Segoe UI'; pc.textAlign = 'center'; pc.fillText('Drag a box on the cover', 130, 92); return; }
+      var s2 = Math.min(250 / out.width, 170 / out.height);
+      pc.drawImage(out, (260 - out.width * s2) / 2, (180 - out.height * s2) / 2, out.width * s2, out.height * s2);
+    }
+    function finish(save) {
+      var out = cutCanvas();
+      if (!out) { toast('Drag a box around the logo first'); return; }
+      var trimmed = trim(out);
+      trimmed.toBlob(async function (blob) {
+        var url = URL.createObjectURL(blob);
+        var im = await loadImg(url);
+        close(); addImage(im);
+        if (save && native('cgLogoSave')) {
+          var b64 = await new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(String(fr.result).split(',')[1]); }; fr.readAsDataURL(blob); });
+          try { await window.cgLogoSave(nameIn.value || 'logo', b64); refreshLogos(); toast('Logo saved to My logos'); } catch (e) { toast('Could not save logo: ' + e); }
+        }
+      }, 'image/png');
+    }
+  }
+
+  // Flood-fill from the edges, clearing pixels close to the edge colour(s).
+  function removeBackground(ctx, w, h, tol) {
+    var id = ctx.getImageData(0, 0, w, h), d = id.data, seen = new Uint8Array(w * h), stack = [];
+    var t2 = tol * tol * 3;
+    function close(i, r, g, b) { var dr = d[i] - r, dg = d[i + 1] - g, db = d[i + 2] - b; return dr * dr + dg * dg + db * db <= t2; }
+    function seed(x, y) {
+      var p = y * w + x; if (seen[p]) return;
+      var i = p * 4, r = d[i], g = d[i + 1], b = d[i + 2];
+      stack.push(p); seen[p] = 1;
+      while (stack.length) {
+        var q = stack.pop(), qi = q * 4;
+        d[qi + 3] = 0;
+        var qx = q % w, qy = (q / w) | 0;
+        [[qx + 1, qy], [qx - 1, qy], [qx, qy + 1], [qx, qy - 1]].forEach(function (n) {
+          if (n[0] < 0 || n[1] < 0 || n[0] >= w || n[1] >= h) return;
+          var np = n[1] * w + n[0]; if (seen[np]) return;
+          if (close(np * 4, r, g, b)) { seen[np] = 1; stack.push(np); }
+        });
+      }
+    }
+    var step = Math.max(1, Math.round(Math.min(w, h) / 40));
+    for (var x = 0; x < w; x += step) { seed(x, 0); seed(x, h - 1); }
+    for (var y = 0; y < h; y += step) { seed(0, y); seed(w - 1, y); }
+    // soften the edge a little
+    for (var p = 0; p < w * h; p++) {
+      if (d[p * 4 + 3] === 0) continue;
+      var px = p % w, py = (p / w) | 0, n = 0;
+      if (px > 0 && d[(p - 1) * 4 + 3] === 0) n++;
+      if (px < w - 1 && d[(p + 1) * 4 + 3] === 0) n++;
+      if (py > 0 && d[(p - w) * 4 + 3] === 0) n++;
+      if (py < h - 1 && d[(p + w) * 4 + 3] === 0) n++;
+      if (n >= 2) d[p * 4 + 3] = 140;
+    }
+    ctx.putImageData(id, 0, 0);
+  }
+  function trim(cv) {
+    var c = cv.getContext('2d'), d = c.getImageData(0, 0, cv.width, cv.height).data;
+    var x0 = cv.width, y0 = cv.height, x1 = -1, y1 = -1;
+    for (var y = 0; y < cv.height; y++) for (var x = 0; x < cv.width; x++) if (d[(y * cv.width + x) * 4 + 3] > 20) {
+      if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y;
+    }
+    if (x1 < 0) return cv;
+    var out = document.createElement('canvas'); out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+    out.getContext('2d').drawImage(cv, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  /* ---------- export ---------- */
+  function exportPng() {
+    draw(true);
+    D.canvas.toBlob(async function (blob) {
+      draw();
+      var first = D.layers.find(function (l) { return l.type === 'text' && !l.placeholder && /[a-z0-9]/i.test(l.text); });
+      var name = ((first && first.text) || 'My cover').replace(/\s+/g, ' ').replace(/[<>:"\/\\|?*]/g, '').trim().slice(0, 50) || 'My cover';
+      name += ' (' + caseOf(D.caseKey).name.replace(/[()]/g, '') + ')';
+      try { var p = await window.__cgSaveBlob('My Designs', name + '.png', blob); toast('Saved ✔  ' + p, p); }
+      catch (e) {
+        var a = document.createElement('a'); a.setAttribute('data-cg', '1'); a.href = URL.createObjectURL(blob); a.download = name + '.png';
+        document.body.appendChild(a); a.click(); a.remove(); toast('Saved to your Downloads folder');
+      }
+    }, 'image/png');
+  }
+
+  // Minimal one-page PDF with the cover as a JPEG, page = exact case size (prints at real size).
+  function exportPdf() {
+    draw(true);
+    var c = caseOf(D.caseKey), d = dims();
+    var wmm = d.W / MM, hmm = d.H / MM, pw = wmm / 25.4 * 72, ph = hmm / 25.4 * 72;
+    // fit on A4/Letter landscape page with the cover centred
+    var A4 = [842, 595], page = pw > A4[0] || ph > A4[1] ? [pw + 36, ph + 36] : (pw > ph ? A4 : [595, 842]);
+    var tmp = document.createElement('canvas'); tmp.width = d.W; tmp.height = d.H;
+    var tx = tmp.getContext('2d'); tx.fillStyle = '#fff'; tx.fillRect(0, 0, d.W, d.H); tx.drawImage(D.canvas, 0, 0);
+    draw();
+    tmp.toBlob(async function (jpg) {
+      var bytes = new Uint8Array(await jpg.arrayBuffer());
+      var ox = (page[0] - pw) / 2, oy = (page[1] - ph) / 2;
+      var content = 'q ' + pw.toFixed(2) + ' 0 0 ' + ph.toFixed(2) + ' ' + ox.toFixed(2) + ' ' + oy.toFixed(2) + ' cm /Im0 Do Q\n' +
+        // light crop marks at the corners
+        '0.5 w 0.6 G ' + [[ox, oy], [ox + pw, oy], [ox, oy + ph], [ox + pw, oy + ph]].map(function (p) {
+          return (p[0] - 12) + ' ' + p[1] + ' m ' + (p[0] - 3) + ' ' + p[1] + ' l S ' + (p[0] + 3) + ' ' + p[1] + ' m ' + (p[0] + 12) + ' ' + p[1] + ' l S ' +
+            p[0] + ' ' + (p[1] - 12) + ' m ' + p[0] + ' ' + (p[1] - 3) + ' l S ' + p[0] + ' ' + (p[1] + 3) + ' m ' + p[0] + ' ' + (p[1] + 12) + ' l S';
+        }).join(' ') + '\n';
+      var enc = new TextEncoder(), parts = [], offs = [], len = 0;
+      function push(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
+      push('%PDF-1.4\n');
+      function obj(n, body) { offs[n] = len; push(n + ' 0 obj\n'); body(); push('\nendobj\n'); }
+      obj(1, function () { push('<< /Type /Catalog /Pages 2 0 R >>'); });
+      obj(2, function () { push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'); });
+      obj(3, function () { push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + page[0].toFixed(2) + ' ' + page[1].toFixed(2) + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>'); });
+      obj(4, function () { push('<< /Type /XObject /Subtype /Image /Width ' + d.W + ' /Height ' + d.H + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n'); push(bytes); push('\nendstream'); });
+      obj(5, function () { push('<< /Length ' + enc.encode(content).length + ' >>\nstream\n' + content + 'endstream'); });
+      var xref = len;
+      push('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(function (n) { return String(offs[n]).padStart(10, '0') + ' 00000 n \n'; }).join(''));
+      push('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+      var blob = new Blob(parts, { type: 'application/pdf' });
+      var first = D.layers.find(function (l) { return l.type === 'text' && !l.placeholder && /[a-z0-9]/i.test(l.text); });
+      var name = ((first && first.text) || 'My cover').replace(/\s+/g, ' ').replace(/[<>:"\/\\|?*]/g, '').trim().slice(0, 50) + ' (' + c.name.replace(/[()]/g, '') + ' print)';
+      try { var p = await window.__cgSaveBlob('My Designs', name + '.pdf', blob); toast('Saved ✔  ' + p + ' — print at 100% / Actual size', p); }
+      catch (e) { var a = document.createElement('a'); a.setAttribute('data-cg', '1'); a.href = URL.createObjectURL(blob); a.download = name + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+    }, 'image/jpeg', 0.93);
+  }
+
+  var CSS = [
+    '.dz{position:fixed;inset:0;z-index:40;background:#121018;display:flex;flex-direction:column;color:#f2f0f7}',
+    '.dz.hidden{display:none}',
+    '.dz-top{display:flex;align-items:center;gap:12px;padding:12px 18px;background:linear-gradient(90deg,#ffcf1f,#ffb703);color:#1d1a24}',
+    '.dz-top .dz-hint{color:#1d1a24aa}',
+    '.dz-title{font-weight:800;font-size:18px}',
+    '.dz-main{flex:1;display:flex;min-height:0}',
+    '.dz-side,.dz-props{width:290px;padding:14px 16px;overflow:auto;background:#1a1722;border-right:1px solid #2c2838}',
+    '.dz-props{width:260px;border-right:0;border-left:1px solid #2c2838}',
+    '.dz h4,.cz h4{margin:16px 0 8px;font-size:12px;letter-spacing:.8px;text-transform:uppercase;color:#ffd23f}',
+    '.dz h4:first-child,.cz h4:first-child{margin-top:0}',
+    '.dz-stage{flex:1;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;background:repeating-conic-gradient(#1b1924 0 25%,#16141e 0 50%) 0 0/24px 24px;min-width:0}',
+    '.dz-stage.drop{outline:3px dashed #ffd23f;outline-offset:-12px}',
+    '.dz-canvas{touch-action:none;box-shadow:0 10px 40px #000c;border-radius:3px;cursor:move;background:#fff}',
+    '.dz-size{font-size:12px;color:#9d97ad;background:#0009;padding:4px 10px;border-radius:8px}',
+    '.dz-field{display:flex;flex-direction:column;gap:4px;margin-bottom:10px;font-size:12px;color:#b7b1c6}',
+    '.dz input[type=text],.dz input[type=search],.dz select,.dz textarea,.cz input[type=text]{font:inherit;font-size:14px;background:#24202f;color:#f2f0f7;border:1px solid #3a3548;border-radius:8px;padding:7px 9px;width:100%}',
+    '.dz textarea{resize:vertical}',
+    '.dz input[type=color]{width:46px;height:34px;border:0;background:none;padding:0;cursor:pointer}',
+    '.dz-row{display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap}',
+    '.dz-chk{font-size:12px;color:#b7b1c6;display:flex;align-items:center;gap:5px;margin:8px 0}',
+    '.dz-current{font-size:13px;font-weight:700;margin-bottom:6px}',
+    '.dz-list{display:flex;flex-direction:column;gap:5px;margin-top:8px}',
+    '.dz-case{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#24202f;border:1px solid #34303f;border-radius:9px;padding:7px 10px;color:#f2f0f7;cursor:pointer}',
+    '.dz-case span{font-size:11px;color:#9d97ad}',
+    '.dz-case.on{border-color:#ffd23f;background:#2f2a1a}',
+    '.dz-looks{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px}',
+    '.dz-look{display:flex;align-items:center;gap:6px;background:#24202f;border:1px solid #34303f;border-radius:8px;padding:6px 8px;color:#f2f0f7;cursor:pointer;font-size:12px;font-weight:600}',
+    '.dz-look i{width:14px;height:14px;border-radius:4px;border:2px solid}',
+    '.dz-look.on{border-color:#ffd23f;background:#2f2a1a}',
+    '.dz-btn{background:#2a2636;color:#f2f0f7;border:1px solid #3a3548;border-radius:9px;padding:8px 12px;cursor:pointer;font:inherit;font-weight:600}',
+    '.dz-btn:hover{border-color:#ffd23f}',
+    '.dz-btn.wide{width:100%;margin-top:8px}',
+    '.dz-top .dz-btn{background:#1d1a24;color:#ffd23f;border:0}',
+    '.dz-btn.gold{background:#ffd23f;color:#1d1a24;border:0}',
+    '.dz-top .dz-btn.gold{background:#1d1a24;color:#fff;box-shadow:inset 0 0 0 2px #fff}',
+    '.dz-btn.sm{padding:5px 9px;font-size:12px}',
+    '.dz-btn.red{color:#ff8a8a}',
+    '.dz-logos{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0}',
+    '.dz-logo{position:relative;height:64px;border-radius:8px;cursor:pointer;border:1px solid #34303f;background:repeating-conic-gradient(#2a2636 0 25%,#221f2c 0 50%) 0 0/12px 12px;display:flex;align-items:center;justify-content:center;padding:4px}',
+    '.dz-logo:hover{border-color:#ffd23f}',
+    '.dz-logo img{max-width:100%;max-height:100%}',
+    '.dz-del{position:absolute;top:2px;right:2px;background:#000a;color:#fff;border:0;border-radius:6px;font-size:10px;padding:1px 5px;cursor:pointer;display:none}',
+    '.dz-logo:hover .dz-del{display:block}',
+    '.dz-empty{grid-column:1/-1;font-size:12px;color:#6f6a7d;padding:10px;text-align:center;border:1px dashed #34303f;border-radius:8px}',
+    '.dz-filters{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px}',
+    '.dz-filter{display:flex;align-items:center;gap:4px;background:#24202f;border:1px solid #34303f;border-radius:999px;padding:3px 9px;color:#ddd;cursor:pointer;font:inherit;font-size:11px;font-weight:600}',
+    '.dz-filter i{width:7px;height:7px;border-radius:50%}',
+    '.dz-filter.on{background:#ffd23f;color:#1d1a24;border-color:#ffd23f}',
+    '.dz-results{display:flex;flex-direction:column;gap:4px;margin:6px 0;max-height:230px;overflow:auto}',
+    '.dz-res{display:flex;align-items:center;gap:7px;text-align:left;background:#24202f;border:1px solid #34303f;border-radius:8px;padding:6px 8px;color:#f2f0f7;cursor:pointer;font:inherit;font-size:13px}',
+    '.dz-res:hover{border-color:#ffd23f}',
+    '.dz-plat{font-size:10px;font-weight:700;color:#111;padding:1px 6px;border-radius:5px;flex:none}',
+    '.dz-pieces{margin:6px 0}',
+    '.dz-ptitle{font-weight:700;font-size:13px;margin:8px 0 4px}',
+    '.dz-prow{margin-bottom:8px}',
+    '.dz-pgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}',
+    '.dz-piece{display:flex;flex-direction:column;align-items:center;gap:4px;background:repeating-conic-gradient(#2a2636 0 25%,#221f2c 0 50%) 0 0/12px 12px;border:1px solid #34303f;border-radius:8px;padding:5px;cursor:pointer;color:#ddd;font:inherit;font-size:11px}',
+    '.dz-piece:hover{border-color:#ffd23f}',
+    '.dz-piece.prev img{filter:blur(.4px);opacity:.85}',
+    '.dz-note{margin:4px 0}',
+    '.dz-piece img{width:100%;height:62px;object-fit:contain}',
+    '.dz-stickers{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}',
+    '.dz-stickers button{font-size:22px;background:#24202f;border:1px solid #34303f;border-radius:8px;padding:3px;cursor:pointer}',
+    '.dz-hint{font-size:12px;color:#8e889e}',
+    '.dz-slider{display:flex;align-items:center;gap:8px}',
+    '.dz-slider input{flex:1;accent-color:#ffd23f}',
+    '.dz-val{width:44px;text-align:right;font-size:12px;color:#ddd}',
+    '.cz{position:fixed;inset:0;z-index:50;background:#000b;display:flex;align-items:center;justify-content:center;padding:24px;color:#f2f0f7}',
+    '.cz-box{background:#1a1722;border-radius:14px;overflow:hidden;width:100%;height:100%;display:flex;flex-direction:column;border:1px solid #34303f}',
+    '.cz-main{flex:1;display:flex;min-height:0}',
+    '.cz-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;min-width:0;background:#100e16}',
+    '.cz-canvas{touch-action:none;max-width:100%;max-height:100%;cursor:crosshair;box-shadow:0 6px 30px #000}',
+    '.cz-side{width:300px;padding:16px;border-left:1px solid #2c2838;overflow:auto}',
+    '@media (max-width:820px){.dz-main{flex-direction:column;overflow:auto}.dz-side,.dz-props{width:auto;max-height:none;border:0;border-bottom:1px solid #2c2838}.dz-stage{min-height:55vh;order:-1}.dz-top{flex-wrap:wrap;gap:6px;padding:8px}.dz-top .dz-hint{display:none}.cz-main{flex-direction:column}.cz-side{width:auto}}',
+    '.cz-prev{width:260px;height:180px;border-radius:8px;background:repeating-conic-gradient(#2a2636 0 25%,#221f2c 0 50%) 0 0/14px 14px;margin-bottom:6px}'
+  ].join('\n');
+
+  function openWithGame(g) {
+    open(); D.root.classList.remove('hidden');
+    setTimeout(function () { D.libSearch.value = g.t; libSearch(); openGamePieces(g); D.pieces.scrollIntoView({ block: 'nearest' }); }, 50);
+  }
+  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS } };
+})();
