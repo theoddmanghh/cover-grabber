@@ -3,6 +3,7 @@
   if (window.__cgBridge || typeof CGNative === 'undefined') return;
   window.__cgBridge = true;
   window.__CG_LOCAL = 'https://appassets.androidplatform.net/offline.html';
+  window.__CG_DIRECT_HOSTS = ['digitaloceanspaces.com'];
   var seq = 1, waiting = {};
   window.__cgDone = function (id, ok, json) {
     var w = waiting[id]; if (!w) return; delete waiting[id];

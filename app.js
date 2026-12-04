@@ -119,7 +119,8 @@
   function dlog() { var m = Array.prototype.slice.call(arguments).map(function (x) { return typeof x === 'string' ? x : JSON.stringify(x); }).join(' '); DIAG.push(new Date().toISOString().slice(11, 19) + ' ' + m); if (DIAG.length > 400) DIAG.shift(); }
   function tfetch(url, ms, opts) {
     var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 30000);
-    return fetch(url, Object.assign({ credentials: 'include', signal: ctl.signal }, opts || {}))
+    var same = true; try { same = new URL(url, location.href).host === location.host; } catch (e) {}
+    return fetch(url, Object.assign({ credentials: same ? 'include' : 'omit', signal: ctl.signal }, opts || {}))
       .catch(function (e) { if (e.name === 'AbortError') throw new Error('timed out'); throw e; })
       .finally(function () { clearTimeout(t); });
   }
@@ -184,6 +185,8 @@
     Array.prototype.slice.call(document.documentElement.children).forEach(function (n) {
       if (n !== document.head && n !== document.body && n.id !== 'cg-splash' && n.id !== 'cg-splash-css') n.remove();
     });
+    document.querySelectorAll('meta[name="viewport"]').forEach(function (m) { m.remove(); });
+    document.head.appendChild(el('meta', { name: 'viewport', content: 'width=device-width, initial-scale=1, viewport-fit=cover' }));
     document.head.appendChild(el('style', { text: CSS }));
     // Anything the site's leftover code tries to add later (ads, popups) gets removed.
     new MutationObserver(function (muts) {
@@ -212,8 +215,8 @@
     ui.bulk = el('button', { class: 'ghost sm2 hidden', onclick: bulkSave });
 
     var modeBtn = OFFLINE
-      ? el('button', { class: 'ghost', text: '🌐 Go online', title: 'Reconnect to The Cover Project', onclick: function () { if (native('cgGo')) window.cgGo('online'); else location.href = SITE; } })
-      : el('button', { class: 'ghost', text: '📦 Offline library', title: 'Covers you saved for offline', onclick: function () { if (native('cgGo')) window.cgGo('offline'); } });
+      ? el('button', { class: 'ghost', title: 'Reconnect to The Cover Project', onclick: function () { if (native('cgGo')) window.cgGo('online'); else location.href = SITE; } }, ['🌐', el('span', { class: 'lbl', text: ' Go online' })])
+      : el('button', { class: 'ghost', title: 'Covers you saved for offline', onclick: function () { if (native('cgGo')) window.cgGo('offline'); } }, ['📦', el('span', { class: 'lbl', text: ' Offline library' })]);
 
     var header = el('header', {}, [
       el('div', { class: 'brand' }, [
@@ -222,12 +225,12 @@
           el('div', { class: 'tag', text: 'Printable game covers from The Cover Project' })])
       ]),
       ui.search,
-      el('button', { class: 'ghost', text: '🎨 Make a cover', onclick: function () { if (window.__cgDesigner) window.__cgDesigner.open(); } }),
+      el('button', { class: 'ghost', title: 'Make a cover', onclick: function () { if (window.__cgDesigner) window.__cgDesigner.open(); } }, ['🎨', el('span', { class: 'lbl', text: ' Make a cover' })]),
       modeBtn,
-      el('button', { class: 'ghost', text: '📁 Open folder', title: 'Open your Game Covers folder', onclick: function () {
+      el('button', { class: 'ghost', title: 'Open your Game Covers folder', onclick: function () {
         if (native('cgOpenFolder')) window.cgOpenFolder('').catch(function (e) { toast('Could not open folder: ' + e); });
         else toast('Covers go to Downloads\\Game Covers');
-      } })
+      } }, ['📁', el('span', { class: 'lbl', text: ' Open folder' })])
     ]);
 
     var footer = el('footer', {}, [
@@ -667,7 +670,14 @@
     for (var i = 0; i < n; i++) u[i] = bin.charCodeAt(i);
     return new Blob([u], { type: type || 'application/octet-stream' });
   }
-  function crossSite(u) { try { return new URL(u, location.href).host !== location.host; } catch (e) { return false; } }
+  function crossSite(u) {
+    try {
+      var h = new URL(u, location.href).host;
+      if (h === location.host) return false;
+      // hosts the platform already lets the page read directly (Android adds the permission itself)
+      return !(window.__CG_DIRECT_HOSTS || []).some(function (d) { return h === d || h.slice(-d.length - 1) === '.' + d; });
+    } catch (e) { return false; }
+  }
   async function viaNative(url) {
     if (!native('cgHttpGet')) throw new Error('blocked');
     var r;
@@ -816,7 +826,7 @@
       var data = await new Promise(function (res) { var fr = new FileReader(); fr.onload = function () { res(fr.result); }; fr.readAsDataURL(b); });
       if (native('cgCachePut') && data.length < 600000) window.cgCachePut(thumbKey(u), JSON.stringify(data)).catch(function () {});
       return data;
-    })().catch(function () { delete thumbMem[u]; return crossSite(u) ? null : u; }));
+    })().catch(function () { delete thumbMem[u]; return u; }));
   }
   window.__cgThumb = thumbSrc;
   function thumbImg(u, alt) {
@@ -1014,6 +1024,24 @@
     '.clabel{font-size:12px;color:#b7b1c6}',
     '.toast{position:fixed;left:50%;bottom:60px;transform:translate(-50%,30px);opacity:0;background:#ffd23f;color:#1d1a24;padding:10px 16px;border-radius:12px;font-weight:600;transition:.2s;z-index:60;max-width:80vw;display:flex;align-items:center;pointer-events:none}',
     '.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}',
-    '@media (max-width:820px){header{flex-wrap:wrap;gap:8px;padding:10px 12px}.brand{min-width:0;flex:1}.search{order:5;flex-basis:100%}header .ghost{padding:8px 10px;font-size:12px}.chips{padding:10px 12px 4px}.grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr));padding:6px 12px 16px}.bar{padding:4px 12px;flex-wrap:wrap}.panel{padding:8px}.cwrap{grid-template-columns:1fr}footer{flex-direction:column;align-items:flex-start}}'
+    '@media (max-width:760px){' +
+      'html,body{font-size:13px;-webkit-text-size-adjust:100%;text-size-adjust:100%}' +
+      'header{display:grid;grid-template-columns:1fr auto auto auto;gap:6px;padding:8px 10px;padding-top:max(8px,env(safe-area-inset-top))}' +
+      '.brand{min-width:0;gap:8px}.logo{width:30px;height:30px}.name{font-size:16px}.tag{display:none}' +
+      'header .ghost{padding:7px 9px;font-size:15px;border-radius:9px}.lbl{display:none}' +
+      '.search{grid-column:1/-1;order:9;font-size:15px;padding:9px 12px;border-radius:10px}' +
+      '.chips{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px 4px;gap:6px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}' +
+      '.chip{padding:6px 11px;font-size:12px;flex:none}' +
+      '.bar{padding:2px 12px;min-height:26px;flex-wrap:wrap;gap:6px}.status,.offtoggle{font-size:11px}' +
+      '.grid{grid-template-columns:1fr 1fr;gap:7px;padding:4px 10px 14px}' +
+      '.card{min-height:58px;padding:8px 10px;gap:5px;border-radius:10px}.card:hover{transform:none}.title{font-size:12.5px;line-height:1.25}.plat{font-size:10px;padding:1px 6px}' +
+      '.more{padding:8px 20px;font-size:13px}' +
+      '.panel{padding:0;align-items:stretch}.box{border-radius:0;width:100%;max-height:none;height:100%;border:0}' +
+      '.boxhead,.boxfoot{padding:10px 12px}.boxfoot{flex-wrap:wrap;gap:8px}.gt{font-size:16px}' +
+      '.covers{padding:10px 12px}.actions{flex-wrap:wrap;gap:8px}.cwrap{grid-template-columns:1fr;gap:10px}' +
+      '.big{padding:9px 14px;font-size:13px}.ghost{font-size:13px}' +
+      'footer{flex-direction:column;align-items:flex-start;gap:8px;padding:10px 12px;font-size:11px}' +
+      '.toast{bottom:20px;max-width:92vw;font-size:12px}' +
+    '}'
   ].join('\n');
 })();

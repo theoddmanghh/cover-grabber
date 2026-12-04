@@ -80,6 +80,7 @@ public class MainActivity extends Activity {
         s.setAllowFileAccess(false);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+        s.setTextZoom(100); // the app has its own phone layout; don't let the system font size blow it up
         // look like normal Chrome so the site's security check treats it like a browser
         s.setUserAgentString(s.getUserAgentString().replace("; wv", ""));
 
@@ -108,6 +109,8 @@ public class MainActivity extends Activity {
                 WebResourceResponse a = assets.shouldInterceptRequest(u);
                 if (a != null) return a;
                 if (shouldBlock(u)) return new WebResourceResponse("text/plain", "utf-8", 403, "Blocked", null, new ByteArrayInputStream(new byte[0]));
+                String host = u.getHost() == null ? "" : u.getHost();
+                if (host.endsWith("digitaloceanspaces.com") && "GET".equals(req.getMethod())) return fetchWithCors(u.toString());
                 return null;
             }
 
@@ -135,6 +138,25 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    /** Cover images live on a separate image server; fetch them here and let the page read them. */
+    private WebResourceResponse fetchWithCors(String url) {
+        try {
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            c.setConnectTimeout(20000); c.setReadTimeout(90000);
+            c.setRequestProperty("User-Agent", web.getSettings().getUserAgentString());
+            c.setRequestProperty("Referer", SITE);
+            int code = c.getResponseCode();
+            String type = c.getContentType() == null ? "image/jpeg" : c.getContentType();
+            java.util.Map<String, String> h = new java.util.HashMap<>();
+            h.put("Access-Control-Allow-Origin", "*");
+            h.put("Cache-Control", "max-age=86400");
+            InputStream body = code >= 400 ? new ByteArrayInputStream(new byte[0]) : c.getInputStream();
+            return new WebResourceResponse(type.split(";")[0], null, code, code >= 400 ? "Error" : "OK", h, body);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private boolean shouldBlock(Uri u) {

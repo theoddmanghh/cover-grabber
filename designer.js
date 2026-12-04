@@ -136,21 +136,22 @@
     var stickers = el('div', { class: 'dz-stickers' });
     STICKERS.forEach(function (s) { stickers.appendChild(el('button', { text: s, onclick: function () { addText(s, { size: 0.12, font: 'Segoe UI Emoji', stroke: 0 }); } })); });
 
-    var left = el('div', { class: 'dz-side' }, [
+    function grp(tab, kids) { return el('div', { class: 'dz-grp', 'data-tab': tab }, kids); }
+    var left = el('div', { class: 'dz-side' }, [grp('case', [
       el('h4', { text: '1 · Case you own' }),
       D.caseLabel, D.caseSearch, D.caseList,
-      el('label', { class: 'dz-chk' }, [D.frontChk, ' Front cover only']),
+      el('label', { class: 'dz-chk' }, [D.frontChk, ' Front cover only'])]), grp('look', [
       el('h4', { text: '2 · Console look' }),
       D.looks,
       el('div', { class: 'dz-row' }, [D.realBtn, D.realLogoBtn]), D.realStatus,
       el('label', { class: 'dz-chk' }, [el('input', { type: 'checkbox', onchange: function (e) { D.allowDrawn = e.target.checked; draw(); } }), ' Show a drawn stand-in while there\'s no real one']),
       field('Banner text', D.bannerIn),
-      field('Spine title', D.spineIn),
+      field('Spine title', D.spineIn)]), grp('logos', [
       el('h4', { text: '3 · Logos & fronts from any game' }),
       D.libFilters, D.libSearch, D.libStatus, D.libResults, D.pieces,
       el('h4', { text: 'My logos' }),
       D.logoGrid,
-      el('div', { class: 'dz-row' }, [fileBtn('✂ Copy a bit from a picture on my PC…', function (url, name) { cutFrom(url, name); })]),
+      el('div', { class: 'dz-row' }, [fileBtn('✂ Copy a bit from a picture on my PC…', function (url, name) { cutFrom(url, name); })])]), grp('extras', [
       el('h4', { text: '4 · Extras' }),
       el('div', { class: 'dz-row' }, [
         el('button', { class: 'dz-btn', text: '🔤 Text', onclick: function () { addText(null); focusWords(); } }),
@@ -162,24 +163,30 @@
         fileBtn('🌄 Background picture', function (url) { loadImg(url).then(function (i) { D.bgImg = i; draw(); }); }),
         el('button', { class: 'dz-btn sm', text: '✕', title: 'Remove background picture', onclick: function () { D.bgImg = null; draw(); } })
       ]),
-      stickers
+      stickers])
     ]);
 
     var top = el('div', { class: 'dz-top' }, [
+      el('button', { class: 'dz-btn dz-back', text: '‹', title: 'Back', onclick: function () { D.root.classList.add('hidden'); } }),
       el('div', { class: 'dz-title', text: '🎨 Make a cover' }),
       el('div', { class: 'dz-hint', text: 'Drag to move · scroll to resize · Ctrl+V pastes a picture · Ctrl+Z undo · Alt = no snapping' }),
       el('div', { style: 'flex:1' }),
-      el('button', { class: 'dz-btn', text: '🗑 Clear', onclick: function () { if (!D.layers.length || confirm('Remove everything you added?')) { D.layers = []; D.sel = null; draw(); showProps(); } } }),
+      el('button', { class: 'dz-btn', title: 'Clear', onclick: function () { if (!D.layers.length || confirm('Remove everything you added?')) { D.layers = []; D.sel = null; draw(); showProps(); } } }, ['🗑', el('span', { class: 'lbl', text: ' Clear' })]),
       el('button', { class: 'dz-btn', text: '↶', title: 'Undo (Ctrl+Z)', onclick: function () { undo(); } }),
       el('button', { class: 'dz-btn', text: '↷', title: 'Redo (Ctrl+Y)', onclick: function () { redo(); } }),
-      el('button', { class: 'dz-btn', text: '🖨 Print PDF', title: 'PDF at the exact case size - print at 100% / Actual size', onclick: exportPdf }),
-      el('button', { class: 'dz-btn gold', text: '💾 Save PNG', onclick: exportPng }),
-      el('button', { class: 'dz-btn', text: '✕ Close', onclick: function () { D.root.classList.add('hidden'); } })
+      el('button', { class: 'dz-btn', title: 'PDF at the exact case size - print at 100% / Actual size', onclick: exportPdf }, ['🖨', el('span', { class: 'lbl', text: ' Print PDF' })]),
+      el('button', { class: 'dz-btn gold', title: 'Save PNG', onclick: exportPng }, ['💾', el('span', { class: 'lbl', text: ' Save PNG' })]),
+      el('button', { class: 'dz-btn dz-close', text: '✕ Close', onclick: function () { D.root.classList.add('hidden'); } })
     ]);
 
     D.sizeNote = el('div', { class: 'dz-size' });
     D.stage = el('div', { class: 'dz-stage' }, [D.canvas, D.sizeNote]);
-    D.root = el('div', { class: 'dz', 'data-cg': '1' }, [top, el('div', { class: 'dz-main' }, [left, D.stage, D.props])]);
+    D.tabs = el('div', { class: 'dz-tabs' });
+    [['case', '📦', 'Case'], ['look', '🎮', 'Look'], ['logos', '⭐', 'Logos'], ['extras', '✨', 'Extras'], ['edit', '✏️', 'Edit']].forEach(function (t) {
+      D.tabs.appendChild(el('button', { class: 'dz-tab', 'data-t': t[0], onclick: function () { setTab(t[0]); } }, [el('b', { text: t[1] }), el('span', { text: t[2] })]));
+    });
+    D.root = el('div', { class: 'dz', 'data-cg': '1', 'data-tab': 'look' }, [top, el('div', { class: 'dz-main' }, [D.stage, D.tabs, left, D.props])]);
+    setTab('look');
     document.body.appendChild(D.root);
 
     D.canvas.addEventListener('pointerdown', onDown);
@@ -828,7 +835,7 @@
     }
     return null;
   }
-  function onDown(e) { var p = toCanvas(e), L = hit(p); D.sel = L; if (L) D.drag = { dx: p.x - L.x, dy: p.y - L.y }; draw(); showProps(); }
+  function onDown(e) { var p = toCanvas(e), L = hit(p); D.sel = L; if (L) D.drag = { dx: p.x - L.x, dy: p.y - L.y }; draw(); showProps(); if (L && isPhone()) setTab('edit'); }
   function focusWords() { setTimeout(function () { var t = D.props.querySelector('.dz-words'); if (t) t.focus(); }, 0); }
   function onMove(e) {
     if (!D || !D.drag || !D.sel) return;
@@ -849,6 +856,12 @@
   }
 
   /* ---------- properties ---------- */
+  function setTab(t) {
+    D.root.setAttribute('data-tab', t);
+    D.tabs.querySelectorAll('.dz-tab').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-t') === t); });
+  }
+  function isPhone() { return window.matchMedia && window.matchMedia('(max-width:760px)').matches; }
+
   function showProps() {
     var P = D.props; P.innerHTML = '';
     var L = D.sel;
@@ -1415,7 +1428,32 @@
     '.cz-stage{flex:1;display:flex;align-items:center;justify-content:center;padding:16px;min-width:0;background:#100e16}',
     '.cz-canvas{touch-action:none;max-width:100%;max-height:100%;cursor:crosshair;box-shadow:0 6px 30px #000}',
     '.cz-side{width:300px;padding:16px;border-left:1px solid #2c2838;overflow:auto}',
-    '@media (max-width:820px){.dz-main{flex-direction:column;overflow:auto}.dz-side,.dz-props{width:auto;max-height:none;border:0;border-bottom:1px solid #2c2838}.dz-stage{min-height:55vh;order:-1}.dz-top{flex-wrap:wrap;gap:6px;padding:8px}.dz-top .dz-hint{display:none}.cz-main{flex-direction:column}.cz-side{width:auto}}',
+    '.dz-tabs,.dz-back{display:none}',
+    '@media (max-width:760px){' +
+      '.dz{font-size:13px}' +
+      '.dz-top{gap:5px;padding:6px 8px;padding-top:max(6px,env(safe-area-inset-top));flex-wrap:nowrap}' +
+      '.dz-top .dz-hint,.dz-top .lbl,.dz-close,.dz-title{display:none}' +
+      '.dz-back{display:block;font-size:22px;line-height:1;padding:4px 12px}' +
+      '.dz-top .dz-btn{padding:7px 10px;font-size:15px}' +
+      '.dz-main{flex-direction:column;overflow:hidden}' +
+      '.dz-stage{flex:none;height:38vh;min-height:220px;gap:4px}.dz-size{font-size:10px;padding:2px 8px}' +
+      '.dz-tabs{display:flex;background:#1a1722;border-top:1px solid #2c2838;border-bottom:1px solid #2c2838}' +
+      '.dz-tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;background:none;border:0;color:#9d97ad;padding:6px 0 5px;font:inherit;font-size:11px;font-weight:600;cursor:pointer;border-bottom:2px solid transparent}' +
+      '.dz-tab b{font-size:16px;font-weight:400}.dz-tab.on{color:#ffd23f;border-bottom-color:#ffd23f}' +
+      '.dz-side,.dz-props{flex:1;width:auto;overflow:auto;border:0;padding:10px 12px 24px;-webkit-overflow-scrolling:touch}' +
+      '.dz[data-tab=edit] .dz-side{display:none}.dz:not([data-tab=edit]) .dz-props{display:none}' +
+      '.dz .dz-grp{display:none}' +
+      '.dz[data-tab=case] .dz-grp[data-tab=case],.dz[data-tab=look] .dz-grp[data-tab=look],.dz[data-tab=logos] .dz-grp[data-tab=logos],.dz[data-tab=extras] .dz-grp[data-tab=extras]{display:block}' +
+      '.dz-grp h4:first-child{margin-top:2px}' +
+      '.dz-looks{grid-template-columns:1fr 1fr 1fr}.dz-look{padding:7px 6px;font-size:11.5px}' +
+      '.dz-list{flex-direction:row;flex-wrap:wrap}.dz-case{flex:1 1 45%;padding:6px 8px}.dz-case span{display:none}' +
+      '.dz-row .dz-btn.wide{width:100%}.dz-btn{padding:8px 10px;font-size:12.5px}' +
+      '.dz-pgrid{grid-template-columns:repeat(3,1fr)}.dz-piece img{height:54px}' +
+      '.dz-logos{grid-template-columns:repeat(4,1fr)}.dz-logo{height:54px}' +
+      '.dz-stickers{grid-template-columns:repeat(6,1fr)}.dz-stickers button{font-size:20px}' +
+      '.dz input[type=text],.dz input[type=search],.dz select,.dz textarea{font-size:16px}' +
+      '.cz{padding:0}.cz-box{border-radius:0}.cz-main{flex-direction:column}.cz-stage{flex:none;height:45vh;padding:8px}.cz-side{width:auto;flex:1;overflow:auto;border:0;padding:10px 12px}.cz .dz-top .dz-btn{font-size:12px}.cz-prev{width:100%;height:120px}' +
+    '}',
     '.cz-prev{width:260px;height:180px;border-radius:8px;background:repeating-conic-gradient(#2a2636 0 25%,#221f2c 0 50%) 0 0/14px 14px;margin-bottom:6px}'
   ].join('\n');
 
