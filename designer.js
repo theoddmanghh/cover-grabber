@@ -51,7 +51,9 @@
         '.cg-pd .tip{background:#262236;border-radius:9px;padding:10px;font-size:12.5px;color:#cfc9e0;margin:10px 0}' +
         '.cg-pd .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}' +
         '.cg-pd button{border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer}' +
-        '.cg-pd .go{background:linear-gradient(90deg,#ffcf1f,#ffb703);color:#1d1a24}.cg-pd .no{background:#2e2940;color:#eee}';
+        '.cg-pd .go{background:linear-gradient(90deg,#ffcf1f,#ffb703);color:#1d1a24}.cg-pd .no{background:#2e2940;color:#eee}' +
+        '.cg-pd-box{max-height:calc(100vh - 28px);overflow:auto}.cg-pd canvas.pg{display:block;margin:0 auto 10px;border-radius:4px;max-width:100%}' +
+        '.cg-pd .own label.ck{flex-wrap:wrap;gap:6px}.cg-pd .warn{color:#ff9db0;font-size:12.5px;margin:4px 0}.cg-pd .meas{background:#262236;border-radius:9px;padding:9px;font-size:12.5px;margin:6px 0}';
       (document.head || document.documentElement).appendChild(css);
     }
     var wrap = document.createElement('div'); wrap.className = 'cg-pd'; wrap.setAttribute('data-cg', '1');
@@ -90,6 +92,8 @@
     fo.onchange = function () { frontOnly = fo.checked; show(); };
     box.appendChild(foRow);
     var winPrint = typeof window.cgPrintImage === 'function';
+    var ownPrint = typeof window.cgPrintPlaced === 'function' && typeof window.cgPrinters === 'function';
+    var useOwn = ownPrint && lsGet('cg_print_mode', 'own') === 'own';
     var paper = 'a4'; try { paper = localStorage.getItem('cg_paper') || (/^en-(US|CA)/.test(navigator.language || '') ? 'letter' : 'a4'); } catch (e) { }
     if (!winPrint) {
       var prow = document.createElement('label'); prow.className = 'ck'; prow.appendChild(document.createTextNode('Paper'));
@@ -106,7 +110,7 @@
     arow.appendChild(ai); arow.appendChild(document.createTextNode('%'));
     var test = document.createElement('button'); test.className = 'no tst'; test.textContent = '📏 Size test'; test.style.cssText = 'margin-left:auto;padding:7px 11px;font-size:12.5px';
     test.title = 'Prints a 10 cm square so you can check your printer';
-    test.onclick = function () { var v = Math.round(100 * adj) / 100; printExact(testSquare(), v, v, { title: 'Size test', paper: paper }).catch(function (e) { toast('Could not print: ' + e.message); }); };
+    test.onclick = function () { if (useOwn && own) { own.sizeTest(); return; } var v = Math.round(100 * adj) / 100; printExact(testSquare(), v, v, { title: 'Size test', paper: paper }).catch(function (e) { toast('Could not print: ' + e.message); }); };
     arow.appendChild(test);
     box.appendChild(arow);
     show();
@@ -120,6 +124,8 @@
       : 'Makes an exact-size PDF. If your print screen has a <b>Scale</b> option, pick <b>Actual size</b> / <b>100%</b>. ') +
       'Still a bit off? Print the <b>Size test</b>. If the square isn\'t 100 mm, set Printer adjust to <b>10000 ÷ what you measured</b> (e.g. 103 mm → 97%).';
     box.appendChild(tip);
+    var own = null;
+    if (ownPrint) own = buildOwnPrint();
     var row = document.createElement('div'); row.className = 'row';
     var no = document.createElement('button'); no.className = 'no'; no.textContent = 'Cancel';
     var go = document.createElement('button'); go.className = 'go'; go.textContent = '🖨 Print';
@@ -127,11 +133,147 @@
     function close() { wrap.remove(); }
     no.onclick = close; wrap.onclick = function (e) { if (e.target === wrap) close(); };
     go.onclick = function () {
+      if (useOwn && own) { own.print(); return; }
       close();
       var o = outSize(), sp = spineOf();
       printExact(src, o.w, o.h, { frac: (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked })
         .catch(function (e) { toast('Could not print: ' + (e && e.message || e)); });
     };
+    function buildOwnPrint() {
+      var sec = document.createElement('div'); sec.className = 'own';
+      box.insertBefore(sec, tip);
+      var cv = document.createElement('canvas'); cv.className = 'pg';
+      var pr = document.createElement('select');
+      var st = { page: null, name: '', centre: lsGet('cg_print_centre', 'paper'), keepInside: lsGet('cg_print_keep', true), turn: 'auto', dx: 0, dy: 0, copies: 1 };
+      var warn = document.createElement('div'); warn.className = 'warn';
+      function nudgeKey() { return 'cg_nudge_' + st.name; }
+      function row(label, els) { var r = document.createElement('label'); r.className = 'ck'; if (label) r.appendChild(document.createTextNode(label)); els.forEach(function (e) { r.appendChild(e); }); sec.appendChild(r); return r; }
+      function num(v, step, w) { var i = document.createElement('input'); i.type = 'number'; i.step = step; i.value = v; i.style.cssText = 'width:' + (w || 62) + 'px;padding:5px;border-radius:7px;border:1px solid #4a4360;background:#262236;color:#fff'; return i; }
+      function pick(opts, v) { var s2 = document.createElement('select'); s2.style.cssText = 'width:auto;padding:5px'; opts.forEach(function (o) { var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; s2.appendChild(op); }); s2.value = v; return s2; }
+      sec.appendChild(cv);
+      row('Printer', [pr]); pr.style.cssText = 'flex:1;min-width:0;width:auto;padding:6px';
+      var cs = pick([['paper', 'Centre on the paper'], ['area', 'Centre in the printable area']], st.centre);
+      row('Position', [cs]);
+      var ki = document.createElement('input'); ki.type = 'checkbox'; ki.checked = st.keepInside;
+      row('', [ki, document.createTextNode('Never go off the edge (shrinks slightly only if it can\'t fit)')]);
+      var tu = pick([['auto', 'Turn automatically'], ['no', 'Don\'t turn'], ['yes', 'Turn 90°']], 'auto');
+      var cp = num(1, 1, 52); cp.min = 1; cp.max = 50;
+      row('', [tu, document.createTextNode('Copies'), cp]);
+      var dxI = num(0, 0.5), dyI = num(0, 0.5);
+      row('Shift', [document.createTextNode('→'), dxI, document.createTextNode('mm   ↓'), dyI, document.createTextNode('mm')]);
+      var at = document.createElement('button'); at.className = 'no tst'; at.textContent = '🎯 Alignment test'; at.style.cssText = 'padding:7px 11px;font-size:12.5px';
+      var hint = document.createElement('span'); hint.style.cssText = 'font-size:12px;color:#cfc9e0'; hint.textContent = 'Fixes a printer that prints off to one side';
+      row('', [at, hint]);
+      var meas = document.createElement('div'); meas.className = 'meas'; meas.style.display = 'none';
+      meas.innerHTML = '<div style="margin-bottom:6px">Measure from the <b>edge of the paper</b> to each line (mm):</div>';
+      var mL = num('', 0.5, 56), mR = num('', 0.5, 56), mT = num('', 0.5, 56), mB = num('', 0.5, 56);
+      var mrow = document.createElement('div'); mrow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
+      [['Left', mL], ['Right', mR], ['Top', mT], ['Bottom', mB]].forEach(function (p) { mrow.appendChild(document.createTextNode(p[0])); mrow.appendChild(p[1]); });
+      var ap = document.createElement('button'); ap.className = 'go'; ap.textContent = 'Fix it'; ap.style.cssText = 'padding:6px 12px;font-size:13px';
+      mrow.appendChild(ap); meas.appendChild(mrow); sec.appendChild(meas);
+      sec.appendChild(warn);
+      var swap = document.createElement('a'); swap.href = '#'; swap.className = 'swap'; swap.style.cssText = 'display:block;font-size:12px;color:#ffd23f;margin-top:6px';
+      sec.appendChild(swap);
+      tip.dataset.win = tip.innerHTML;
+      function modeUI() {
+        Array.prototype.forEach.call(sec.children, function (e) { if (e !== swap) e.style.display = useOwn ? '' : 'none'; });
+        if (useOwn) meas.style.display = meas.dataset.on ? '' : 'none';
+        pv.style.display = useOwn ? 'none' : '';
+        swap.textContent = useOwn ? 'Use the Windows print window instead' : 'Use Cover Grabber\'s print screen (preview, centring, alignment)';
+        tip.innerHTML = useOwn ? 'Cover Grabber prints this itself: the preview shows exactly where it lands on the paper (dashed line = what your printer can reach), at exactly this size.' : tip.dataset.win;
+        draw2();
+      }
+      swap.onclick = function (e) { e.preventDefault(); useOwn = !useOwn; lsSet('cg_print_mode', useOwn ? 'own' : 'win'); modeUI(); if (!useOwn) show(); };
+      function size() { var o = outSize(); return { w: o.w, h: o.h }; }
+      function place() { var z = size(); return st.page ? placeOn(st.page, z.w, z.h, st) : null; }
+      function draw2() {
+        if (!useOwn) return;
+        var p = st.page, W = 380;
+        if (!p) { cv.width = W; cv.height = 120; var c0 = cv.getContext('2d'); c0.fillStyle = '#262236'; c0.fillRect(0, 0, W, 120); c0.fillStyle = '#cfc9e0'; c0.font = '13px Segoe UI, Arial'; c0.fillText(st.err || 'Reading the printer…', 12, 62); return; }
+        var k = Math.min(W / p.paperW, 280 / p.paperH), cw = Math.round(p.paperW * k), ch = Math.round(p.paperH * k);
+        cv.width = cw + 2; cv.height = ch + 2;
+        var c = cv.getContext('2d');
+        c.fillStyle = '#fff'; c.fillRect(1, 1, cw, ch);
+        c.setLineDash([4, 3]); c.strokeStyle = '#9a9aa6'; c.lineWidth = 1; c.strokeRect(1 + p.areaX * k, 1 + p.areaY * k, p.areaW * k, p.areaH * k); c.setLineDash([]);
+        var q = place();
+        c.save(); c.translate(1 + (q.x + q.w / 2) * k, 1 + (q.y + q.h / 2) * k); if (q.rot) c.rotate(Math.PI / 2);
+        var dw = (q.rot ? q.h : q.w) * k, dh = (q.rot ? q.w : q.h) * k;
+        if (pv.naturalWidth) {
+          var fr = (frontOnly && spineOf()) ? (cur.w - spineOf()) / 2 / cur.w : 1, sw = pv.naturalWidth * fr;
+          c.drawImage(pv, pv.naturalWidth - sw, 0, sw, pv.naturalHeight, -dw / 2, -dh / 2, dw, dh);
+        } else { c.fillStyle = '#ffd23f'; c.fillRect(-dw / 2, -dh / 2, dw, dh); }
+        c.restore();
+        c.strokeStyle = q.clipped ? '#ff4d6d' : '#2fbf71'; c.lineWidth = 2; c.strokeRect(1 + q.x * k, 1 + q.y * k, q.w * k, q.h * k);
+        c.strokeStyle = '#bbb'; c.lineWidth = 1; c.strokeRect(0.5, 0.5, cw + 1, ch + 1);
+        var msgs = [];
+        if (q.clipped) msgs.push('⚠ Part of it is outside what your printer can reach (red box). Tick "Never go off the edge" or use Front only.');
+        if (q.scale < 0.999) msgs.push('Shrunk to ' + Math.round(q.scale * 1000) / 10 + '% so nothing goes off the edge.');
+        warn.textContent = msgs.join(' ');
+        sz.textContent = 'Prints at ' + Math.round(q.w * 10) / 10 + ' × ' + Math.round(q.h * 10) / 10 + ' mm' + (q.rot ? ' (turned)' : '') + ' on ' + Math.round(p.paperW) + ' × ' + Math.round(p.paperH) + ' mm paper' + (adj !== 100 ? ' · adjusted ' + adj + '%' : '');
+      }
+      function loadPage() {
+        st.page = null; st.err = ''; draw2();
+        var n = lsGet(nudgeKey(), { dx: 0, dy: 0 }); st.dx = n.dx || 0; st.dy = n.dy || 0; dxI.value = st.dx; dyI.value = st.dy;
+        window.cgPrinterPage(st.name).then(function (p) { st.page = p; draw2(); }, function (e) { st.err = 'Could not read this printer: ' + (e && e.message || e); draw2(); });
+      }
+      window.cgPrinters().then(function (list) {
+        if (!list || !list.length) { st.err = 'No printers found. Add one in Windows Settings → Printers.'; draw2(); return; }
+        var last = lsGet('cg_print_printer', ''), p0 = list.find(function (p) { return p.name === last; }) || list.find(function (p) { return p.default; }) || list[0];
+        list.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; o.textContent = p.name + (p.default ? ' (default)' : ''); pr.appendChild(o); });
+        pr.value = p0.name; st.name = p0.name; loadPage();
+      }, function (e) { st.err = 'Could not list printers: ' + (e && e.message || e); draw2(); });
+      pr.onchange = function () { st.name = pr.value; lsSet('cg_print_printer', st.name); loadPage(); };
+      cs.onchange = function () { st.centre = cs.value; lsSet('cg_print_centre', st.centre); draw2(); };
+      ki.onchange = function () { st.keepInside = ki.checked; lsSet('cg_print_keep', st.keepInside); draw2(); };
+      tu.onchange = function () { st.turn = tu.value; draw2(); };
+      cp.oninput = function () { st.copies = Math.max(1, Math.min(50, parseInt(cp.value, 10) || 1)); };
+      function saveNudge() { lsSet(nudgeKey(), { dx: st.dx, dy: st.dy }); draw2(); }
+      dxI.oninput = function () { st.dx = parseFloat(dxI.value) || 0; saveNudge(); };
+      dyI.oninput = function () { st.dy = parseFloat(dyI.value) || 0; saveNudge(); };
+      ai.addEventListener('input', draw2); fo.addEventListener('change', draw2); if (sel) sel.addEventListener('change', draw2);
+      pv.addEventListener('load', function () { setTimeout(draw2, 0); });
+      async function send(src2, xmm, ymm, wmm, hmm, rot, copies, title, frac) {
+        var j = await toJpeg(src2, frac);
+        return window.cgPrintPlaced(await b64Of(j.blob), st.name, title, xmm, ymm, wmm, hmm, !!rot, copies || 1);
+      }
+      at.onclick = async function () {
+        if (!st.page) return toast('Pick a printer first');
+        try {
+          toast('Printing the alignment test…');
+          await send(alignmentPage(st.page), st.dx, st.dy, st.page.paperW, st.page.paperH, false, 1, 'Alignment test', 1);
+          meas.dataset.on = '1'; meas.style.display = ''; toast('Printed ✔ Measure the 4 gaps and type them in');
+        } catch (e) { toast('Could not print: ' + (e && e.message || e)); }
+      };
+      ap.onclick = function () {
+        var L = parseFloat(mL.value), R = parseFloat(mR.value), T = parseFloat(mT.value), B = parseFloat(mB.value);
+        var hx = L >= 0 && R >= 0, hy = T >= 0 && B >= 0;
+        if (!hx && !hy) return toast('Type in at least Left + Right (or Top + Bottom)');
+        if (hx) st.dx = Math.round((st.dx - (L - R) / 2) * 10) / 10;
+        if (hy) st.dy = Math.round((st.dy - (T - B) / 2) * 10) / 10;
+        dxI.value = st.dx; dyI.value = st.dy; saveNudge();
+        toast('Fixed ✔ Saved for this printer (→ ' + st.dx + ' mm, ↓ ' + st.dy + ' mm)');
+      };
+      modeUI();
+      return {
+        print: async function () {
+          if (!st.page) return toast(st.err || 'Still reading the printer…');
+          var q = place(), sp = spineOf(), fr = (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1;
+          lsSet('cg_print_printer', st.name);
+          close();
+          try {
+            toast('Sending to ' + st.name + '…');
+            await send(src, q.x, q.y, q.w, q.h, q.rot, st.copies, opts.title || 'Game cover', fr);
+            toast('Sent to the printer ✔ ' + Math.round(q.w * 10) / 10 + ' × ' + Math.round(q.h * 10) / 10 + ' mm' + (q.scale < 0.999 ? ' (shrunk to fit)' : ''));
+          } catch (e) { toast('Could not print: ' + (e && e.message || e)); }
+        },
+        sizeTest: async function () {
+          if (!st.page) return toast(st.err || 'Still reading the printer…');
+          var v = adj, q = placeOn(st.page, v, v, { centre: st.centre, keepInside: false, turn: 'no', dx: st.dx, dy: st.dy });
+          try { toast('Printing the size test…'); await send(testSquare(), q.x, q.y, v, v, false, 1, 'Size test', 1); toast('Printed ✔ The square should be exactly 10 cm'); }
+          catch (e) { toast('Could not print: ' + (e && e.message || e)); }
+        }
+      };
+    }
     document.body.appendChild(wrap);
   }
   // Picture -> JPEG bytes (optionally only the right-hand "front" part of a wrap).
@@ -202,6 +344,44 @@
       toast('Saved the PDF. Open it and print at Actual size / 100%');
     } else toast('PDF opened: print it at Actual size / 100%');
   }
+  /* ---------- Cover Grabber's own print screen (Windows app) ---------- */
+  function lsGet(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+  // Where the picture goes on the sheet, in mm from the paper's top-left corner.
+  function placeOn(page, w, h, o) {
+    var aw = page.areaW, ah = page.areaH;
+    var overBy = function (a, b) { return Math.max(0, a - aw) + Math.max(0, b - ah); };
+    var rot = o.turn === 'yes' ? true : o.turn === 'no' ? false : overBy(h, w) < overBy(w, h) || (overBy(h, w) === overBy(w, h) && (w > h) !== (page.paperW > page.paperH));
+    var pw = rot ? h : w, ph = rot ? w : h, scale = 1;
+    if (o.keepInside && (pw > aw - 1 || ph > ah - 1)) { scale = Math.min((aw - 1) / pw, (ah - 1) / ph); pw *= scale; ph *= scale; }
+    var x, y;
+    if (o.centre === 'area') { x = page.areaX + (aw - pw) / 2; y = page.areaY + (ah - ph) / 2; }
+    else { x = (page.paperW - pw) / 2; y = (page.paperH - ph) / 2; }
+    x += o.dx || 0; y += o.dy || 0;
+    if (o.keepInside) { // never let it run off the printable edge
+      x = Math.min(Math.max(x, page.areaX), page.areaX + aw - pw);
+      y = Math.min(Math.max(y, page.areaY), page.areaY + ah - ph);
+    }
+    var clipped = x < page.areaX - 0.3 || y < page.areaY - 0.3 || x + pw > page.areaX + aw + 0.3 || y + ph > page.areaY + ah + 0.3;
+    return { x: x, y: y, w: pw, h: ph, rot: rot, scale: scale, clipped: clipped };
+  }
+  // A full-page test sheet: lines exactly 20 mm in from every edge and a cross in the middle.
+  function alignmentPage(page) {
+    var k = 6, W = Math.round(page.paperW * k), H = Math.round(page.paperH * k), c = document.createElement('canvas');
+    c.width = W; c.height = H;
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, W, H); x.strokeStyle = '#000'; x.fillStyle = '#000'; x.lineWidth = 0.35 * k;
+    var L = function (a, b, c2, d) { x.beginPath(); x.moveTo(a, b); x.lineTo(c2, d); x.stroke(); };
+    var g = 20 * k;
+    L(g, H * 0.3, g, H * 0.7); L(W - g, H * 0.3, W - g, H * 0.7); L(W * 0.3, g, W * 0.7, g); L(W * 0.3, H - g, W * 0.7, H - g);
+    L(W / 2 - 15 * k, H / 2, W / 2 + 15 * k, H / 2); L(W / 2, H / 2 - 15 * k, W / 2, H / 2 + 15 * k);
+    x.textAlign = 'center'; x.font = 'bold ' + 6 * k + 'px Arial'; x.fillText('Cover Grabber alignment test', W / 2, H / 2 - 30 * k);
+    x.font = 3.6 * k + 'px Arial';
+    ['Each line should be exactly 20 mm from the edge of the paper.', 'Measure the gap from the paper edge to each line', 'and type the 4 numbers into Cover Grabber.'].forEach(function (t, i) { x.fillText(t, W / 2, H / 2 + (25 + i * 6) * k); });
+    x.save(); x.translate(g + 5 * k, H / 2); x.rotate(-Math.PI / 2); x.fillText('LEFT', 0, 0); x.restore();
+    x.save(); x.translate(W - g - 3 * k, H / 2); x.rotate(-Math.PI / 2); x.fillText('RIGHT', 0, 0); x.restore();
+    x.fillText('TOP', W / 2, g + 6 * k); x.fillText('BOTTOM', W / 2, H - g - 3 * k);
+    return c.toDataURL('image/png');
+  }
   function cropFront(src, frac) {
     return new Promise(function (res, rej) {
       var im = new Image();
@@ -228,7 +408,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)

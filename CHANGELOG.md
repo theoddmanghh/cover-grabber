@@ -2,11 +2,22 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.4.0
+**Cover Grabber's own print screen (Windows app)**
+- 🖨 Print now opens Cover Grabber's **own print screen**, with a **live preview** of the sheet showing exactly where the cover will land. The dashed line marks what your printer can reach.
+- **Auto-centre**: centre on the paper or centre in the printable area.
+- **Never go off the edge**: keeps the whole cover inside what your printer can print, and only shrinks it slightly if it truly can't fit (it tells you when).
+- 🎯 **Alignment test**: for printers that always print off to one side. Print the test sheet, measure 4 gaps, click **Fix it**, and the shift is saved for that printer and corrected on every print.
+- Manual **Shift** (→ / ↓ in mm), **Turn** (auto / off / 90°) and **Copies**.
+- It sends the cover straight to the printer itself. You can still use the Windows print window with one click.
+
 ## 1.3.2
 **Printing is centred and no longer cut off**
 - **Windows app:** the cover is now always centred on the sheet and kept inside the area your printer can actually print.
 - It no longer changes your printer's portrait/landscape setting. Some printers ignored that and printed the cover off to one side with the edges cut off. Now the app reads the real page your printer reports and turns the cover itself if that fits better.
 - After printing, the app tells you the paper size it used and whether it turned the cover. That's useful if something still looks off.
+
+*Found later, fixed in 1.4.0:* some printers still printed off to the right, because the printer itself shifts the page. 1.4.0 adds the alignment test and auto-centre to correct for that.
 
 ## 1.3.1
 **Printing that is exactly the right size**

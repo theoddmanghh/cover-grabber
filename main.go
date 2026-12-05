@@ -330,6 +330,16 @@ func main() {
 		return res, err
 	})
 
+	w.Bind("cgPrinters", func() ([]map[string]any, error) { return listPrinters() })
+	w.Bind("cgPrinterPage", func(name string) (map[string]float64, error) { return printerPage(name) })
+	w.Bind("cgPrintPlaced", func(b64, name, title string, xmm, ymm, wmm, hmm float64, rotate bool, copies float64) (string, error) {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return "", err
+		}
+		return printPlaced(data, name, clean(title), xmm, ymm, wmm, hmm, rotate, int(copies))
+	})
+
 	w.Bind("cgOpenFolder", func(path string) error {
 		root := coversRoot()
 		_ = os.MkdirAll(root, 0o755)
