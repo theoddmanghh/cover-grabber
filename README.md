@@ -28,6 +28,10 @@ Get everything from the [Releases](../../releases) page:
 - Previews, region / format / case-type labels, one-click **Download** or **Download all**
 - Saves to `Downloads\Game Covers\<Console>\Game Name.jpg`
 - Ads and trackers blocked; game lists and previews cached for speed
+- **Print at real size**: prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
+- **Favourites** ⭐, **recently viewed**, 🎲 random game, ← / → to flip between games
+- Smarter search ("spiderman" finds *Spider-Man*, `&` = "and"), press Enter to open the top result, `/` to jump to search
+- Click a cover to see it full size, or **copy the picture** to paste anywhere
 - **Offline library**: every cover you download is also kept as a small (<1 MB) copy, so it works without internet
 
 **Cover maker**
@@ -35,7 +39,7 @@ Get everything from the [Releases](../../releases) page:
 - Pick a **console look**; its genuine strip and logo are copied from real covers on The Cover Project and placed exactly where that console puts them
 - Search any game and drop in its **logo**, **front**, **back**, **spine**, **console logo** or **real banner** in one click, or cut out any part yourself
 - Text, stickers, pictures (paste with Ctrl+V or drag and drop), barcode, undo/redo, snapping, autosave
-- Export **PNG** or a print-ready **PDF** at exact case size
+- **Print** straight from the cover maker, or export **PNG** or a print-ready **PDF** at exact case size
 
 ![Cover maker](docs/cover-maker.png)
 

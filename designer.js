@@ -100,7 +100,20 @@
     var pv = new Image(); pv.className = 'pv'; pv.src = src; box.appendChild(pv);
     var sel = null, sz = document.createElement('div'); sz.className = 'sz';
     var cur = { w: opts.wmm, h: opts.hmm, key: opts.caseKey };
-    function show() { sz.textContent = 'Prints at ' + cur.w + ' × ' + cur.h + ' mm (' + (cur.w / 10) + ' × ' + (cur.h / 10) + ' cm)'; }
+    var adj = 100; try { adj = parseFloat(localStorage.getItem('cg_print_scale')) || 100; } catch (e) { }
+    var frontOnly = false;
+    function spineOf() { var c = CASES.find(function (x) { return x.key === cur.key; }); return c && !c.frontOnly ? c.spine : 0; }
+    function outSize() {
+      var w = cur.w, h = cur.h, sp = spineOf();
+      if (frontOnly && sp) w = Math.round((w - sp) / 2 * 10) / 10;
+      return { w: Math.round(w * adj / 100 * 10) / 10, h: Math.round(h * adj / 100 * 10) / 10 };
+    }
+    function show() {
+      var o = outSize();
+      sz.textContent = 'Prints at ' + o.w + ' × ' + o.h + ' mm (' + Math.round(o.w) / 10 + ' × ' + Math.round(o.h) / 10 + ' cm)' + (adj !== 100 ? ' · adjusted ' + adj + '%' : '');
+      if (foRow) foRow.style.display = spineOf() ? '' : 'none';
+    }
+    var foRow = null;
     if (!opts.fixed) {
       var lab = document.createElement('div'); lab.textContent = 'Case size'; lab.style.margin = '0 0 4px'; box.appendChild(lab);
       sel = document.createElement('select');
@@ -112,12 +125,28 @@
       pv.onload = function () { if (pv.naturalWidth) pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); };
     } else show();
     box.appendChild(sz);
+    foRow = document.createElement('label'); foRow.className = 'ck';
+    var fo = document.createElement('input'); fo.type = 'checkbox'; foRow.appendChild(fo); foRow.appendChild(document.createTextNode('Front only (no spine or back)'));
+    fo.onchange = function () { frontOnly = fo.checked; show(); };
+    box.appendChild(foRow);
+    var arow = document.createElement('label'); arow.className = 'ck';
+    arow.appendChild(document.createTextNode('Printer adjust'));
+    var ai = document.createElement('input'); ai.type = 'number'; ai.min = '80'; ai.max = '120'; ai.step = '0.5'; ai.value = adj;
+    ai.style.cssText = 'width:76px;padding:6px;border-radius:8px;border:1px solid #4a4360;background:#262236;color:#fff';
+    ai.oninput = function () { var v = parseFloat(ai.value); if (v >= 80 && v <= 120) { adj = v; try { localStorage.setItem('cg_print_scale', String(v)); } catch (e) { } show(); } };
+    arow.appendChild(ai); arow.appendChild(document.createTextNode('%'));
+    var test = document.createElement('button'); test.className = 'no tst'; test.textContent = '📏 Size test'; test.style.cssText = 'margin-left:auto;padding:7px 11px;font-size:12.5px';
+    test.title = 'Prints a 10 cm square so you can check your printer';
+    test.onclick = function () { printAt(testSquare(), 100 * adj / 100, 100 * adj / 100, false, 'Size test').catch(function (e) { toast('Could not print: ' + e.message); }); };
+    arow.appendChild(test);
+    box.appendChild(arow);
+    show();
     var ck = document.createElement('label'); ck.className = 'ck';
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Thin cut line around the edge'));
     box.appendChild(ck);
     var tip = document.createElement('div'); tip.className = 'tip';
     tip.innerHTML = 'In the print window set <b>Scale</b> to <b>100%</b> / <b>Actual size</b> (not "Fit to page"), paper <b>A4</b> or <b>Letter</b>. ' +
-      'To check, measure the print: it should be exactly the size above.';
+      'Still a bit off? Print the <b>Size test</b>. If the square isn\'t 100 mm, set Printer adjust to <b>10000 ÷ what you measured</b> (e.g. 103 mm → 97%).';
     box.appendChild(tip);
     var row = document.createElement('div'); row.className = 'row';
     var no = document.createElement('button'); no.className = 'no'; no.textContent = 'Cancel';
@@ -127,9 +156,37 @@
     no.onclick = close; wrap.onclick = function (e) { if (e.target === wrap) close(); };
     go.onclick = function () {
       close();
-      printAt(src, cur.w, cur.h, cb.checked, opts.title).catch(function (e) { toast('Could not print: ' + e.message); });
+      var o = outSize(), sp = spineOf();
+      var p = (frontOnly && sp) ? cropFront(src, (cur.w - sp) / 2 / cur.w) : Promise.resolve(src);
+      p.then(function (u) { return printAt(u, o.w, o.h, cb.checked, opts.title); }).catch(function (e) { toast('Could not print: ' + e.message); });
     };
     document.body.appendChild(wrap);
+  }
+  function cropFront(src, frac) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () {
+        var sw = Math.round(im.naturalWidth * frac), c = document.createElement('canvas');
+        c.width = sw; c.height = im.naturalHeight;
+        c.getContext('2d').drawImage(im, im.naturalWidth - sw, 0, sw, im.naturalHeight, 0, 0, sw, im.naturalHeight);
+        c.toBlob(function (b) { b ? res(URL.createObjectURL(b)) : rej(new Error('could not cut the front')); }, 'image/jpeg', 0.95);
+      };
+      im.onerror = function () { rej(new Error('the image would not load')); };
+      im.src = src;
+    });
+  }
+  function testSquare() {
+    var t = '';
+    for (var i = 0; i <= 100; i += 1) { var L = i % 10 === 0 ? 8 : i % 5 === 0 ? 5 : 3; t += '<line x1="' + i + '" y1="0" x2="' + i + '" y2="' + L + '"/><line x1="0" y1="' + i + '" x2="' + L + '" y2="' + i + '"/>'; }
+    for (var j = 10; j < 100; j += 10) t += '<text x="' + j + '" y="12" font-size="3.2" text-anchor="middle">' + j / 10 + '</text>';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect x="0.15" y="0.15" width="99.7" height="99.7" fill="#fff" stroke="#000" stroke-width="0.3"/>' +
+      '<g stroke="#000" stroke-width="0.2">' + t + '</g><g font-family="Arial" fill="#000">' +
+      '<text x="50" y="44" font-size="6" text-anchor="middle" font-weight="bold">10 cm × 10 cm</text>' +
+      '<text x="50" y="54" font-size="3.6" text-anchor="middle">Measure this square with a ruler.</text>' +
+      '<text x="50" y="60" font-size="3.6" text-anchor="middle">Exactly 100 mm? Your printer is spot on.</text>' +
+      '<text x="50" y="66" font-size="3.6" text-anchor="middle">If not: Printer adjust = 10000 ÷ your mm (%)</text>' +
+      '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
   window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, at: printAt };
 
