@@ -20,7 +20,8 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **The site changed and something broke.** Cover Grabber reads The Cover Project's pages, so a big site redesign can break it until it's updated.
 
 **Printing**
-- **Prints off to one side (Windows app)?** Some printers shift everything a few mm. In the print screen, click 🎯 **Alignment test**, measure the 4 gaps from the paper edge to the lines, then click **Fix it**. It's saved per printer.
+- **Use the Exact-size PDF option (the default).** In your PDF app's print window, set **Scale** to **Actual size / 100%**, not "Fit" or "Shrink oversized pages". Otherwise the PDF app resizes it.
+- **Using the Cover Grabber print screen and it comes out too small, too big or off to one side?** Some printers (or their drivers) shrink and shift everything. Click 🎯 **Alignment test**, measure the 4 gaps from the paper edge to the lines, then click **Fix it**. It's saved per printer.
 - **Still a little too big or small?** Print the 📏 **Size test** and measure the square. If it isn't 100 mm, set **Printer adjust** to 10000 ÷ what you measured (e.g. 103 mm → 97%). It's remembered.
 - **PDF versions (Android, HTML, extension):** if the print screen has a *Scale* or *Fit to page* option, pick **Actual size / 100%**.
 - **Your printer's own settings can still change it.** If the printer's *Preferences / Properties* has **Borderless**, **Fit to page**, **Zoom** or **Poster** turned on, turn them off. Those happen inside the printer after the app has sent the page.

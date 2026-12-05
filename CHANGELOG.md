@@ -2,12 +2,21 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.5.1
+**Printing goes back to the PDF way that works**
+- 🖨 Print on Windows now makes an **exact-size PDF** by default and opens it in your normal PDF app (Edge, Acrobat…), the method that prints at the true size. The PDF is also kept in `Downloads\Game Covers\Print`.
+- New **How to print** choice: *Exact-size PDF (recommended)*, *Cover Grabber print screen* or *Windows print window*.
+- The 🎯 **Alignment test** now fixes printers that print **too small or too big** as well as off to one side. It measures your printer's scale and shift from the 4 gaps and corrects both.
+- Windows display scaling (e.g. 125%) can no longer affect printing from the print screen.
+
 ## 1.5.0
 **Mac and Linux apps** 🍎🐧
 - New **macOS app** (Apple Silicon and Intel, macOS 11+) and **Linux app**, with the same browsing, downloads, offline library, favourites and cover maker as Windows.
 - Ads and the site's old scripts are blocked on Mac/Linux too, before they can run.
 - Printing on Mac/Linux makes an exact-size PDF and opens it in Preview / your PDF viewer to print.
 - Downloads go to `Downloads/Game Covers`, same as Windows.
+
+*Found later, fixed in 1.5.1:* on some printers the print screen came out about 80% size and pushed toward one corner.
 
 **Also in this release (from 1.4.0):** Cover Grabber's own print screen on Windows, with a live preview, auto-centre, "never go off the edge", the 🎯 alignment test for printers that print off to one side, plus Shift, Turn and Copies. See 1.4.0 below.
 

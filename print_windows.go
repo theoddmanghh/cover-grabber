@@ -124,6 +124,7 @@ func rotate90(src *image.RGBA) *image.RGBA {
 func printImageMM(owner uintptr, data []byte, wmm, hmm float64, title string) (string, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	noDpiScaling()
 	procCoInitializeEx.Call(0, 2) // the print dialog wants COM on this thread
 
 	if wmm <= 0 || hmm <= 0 || wmm > 1000 || hmm > 1000 {
@@ -233,7 +234,16 @@ var (
 	procEnumPrintersW      = winspool.NewProc("EnumPrintersW")
 	procGetDefaultPrinterW = winspool.NewProc("GetDefaultPrinterW")
 	procCreateDCW          = gdi32.NewProc("CreateDCW")
+	user32                 = windows.NewLazySystemDLL("user32.dll")
+	procSetThreadDpiCtx    = user32.NewProc("SetThreadDpiAwarenessContext")
 )
+
+// noDpiScaling stops Windows display scaling (e.g. 125%) from touching this thread's drawing.
+func noDpiScaling() {
+	if procSetThreadDpiCtx.Find() == nil {
+		procSetThreadDpiCtx.Call(^uintptr(3)) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
+	}
+}
 
 type printerInfo4 struct {
 	pPrinterName *uint16
@@ -291,6 +301,7 @@ func readPage(hdc uintptr) pageInfo {
 func printerPage(name string) (map[string]float64, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	noDpiScaling()
 	hdc, err := printerDC(name)
 	if err != nil {
 		return nil, err
@@ -312,6 +323,7 @@ func printerPage(name string) (map[string]float64, error) {
 func printPlaced(data []byte, name, title string, xmm, ymm, wmm, hmm float64, rotate bool, copies int) (string, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
+	noDpiScaling()
 	src, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return "", errors.New("could not read the picture: " + err.Error())

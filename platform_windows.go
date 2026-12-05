@@ -7,6 +7,7 @@ package main
 
 import (
 	"encoding/base64"
+	"errors"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -93,6 +94,25 @@ func newView(localURL string) appView {
 // registerPlatform adds the Windows-only helpers (printing through the printer API).
 func registerPlatform(av appView) {
 	v := av.(*winView)
+	// Exact-size PDF: saved to Downloads\Game Covers\Print and opened in the normal PDF app.
+	v.w.Bind("cgOpenPdf", func(name, b64 string) (string, error) {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return "", err
+		}
+		if len(data) < 5 || string(data[:5]) != "%PDF-" {
+			return "", errors.New("not a PDF")
+		}
+		dir := filepath.Join(coversRoot(), "Print")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		f := filepath.Join(dir, strings.TrimSuffix(clean(name), ".pdf")+".pdf")
+		if err := os.WriteFile(f, data, 0o644); err != nil {
+			return "", err
+		}
+		return f, shellOpen(f, "")
+	})
 	// Print a picture at its exact size in millimetres through the Windows print dialog.
 	v.w.Bind("cgPrintImage", func(b64 string, wmm, hmm float64, title string) (string, error) {
 		data, err := base64.StdEncoding.DecodeString(b64)
