@@ -164,7 +164,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [] };
-  var APP_VERSION = '1.3.0';
+  var APP_VERSION = '1.3.1';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -260,7 +260,9 @@
         el('a', { href: '#', text: 'The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SITE + '/'); } }),
         ' — made and shared for free by its community. Huge thanks to them! Cover Grabber is an unofficial fan tool, not affiliated with The Cover Project. Game artwork belongs to its respective owners. '
       ]),
-      el('span', { class: 'ver', text: 'v' + APP_VERSION }),
+      el('span', { class: 'ver' }, ['v' + APP_VERSION + ' · ',
+        el('a', { href: '#', text: 'What\'s new', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/CHANGELOG.md'); } }), ' · ',
+        el('a', { href: '#', text: 'Known issues', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } })]),
       el('button', { class: 'ghost sm2', text: '🩺 Test connection', onclick: function (e) { selfTest(e.currentTarget); } }),
       el('a', { href: '#', class: 'support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })
     ]);

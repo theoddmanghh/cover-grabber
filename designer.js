@@ -30,46 +30,6 @@
      so with Scale = 100% / Actual size it comes out exactly the size of the case insert. */
   var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
   var PRINT_CASES = CASES.filter(function (c) { return c.key !== 'square'; });
-  function printLayer() {
-    var box = document.getElementById('cg-print');
-    if (!box) { box = document.createElement('div'); box.id = 'cg-print'; box.setAttribute('data-cg', '1'); }
-    if (box.parentNode !== document.body) document.body.appendChild(box);
-    var st = document.getElementById('cg-print-css');
-    if (!st) { st = document.createElement('style'); st.id = 'cg-print-css'; st.setAttribute('data-cg', '1'); (document.head || document.documentElement).appendChild(st); }
-    return { box: box, css: st };
-  }
-  function printAt(src, wmm, hmm, guide, title) {
-    return new Promise(function (resolve, reject) {
-      var L = printLayer(), land = wmm >= hmm;
-      L.css.textContent =
-        '#cg-print{display:none}' +
-        '@page{size:' + (land ? 'landscape' : 'portrait') + ';margin:0}' +
-        '@media print{' +
-          'html,body{margin:0!important;padding:0!important;background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important}' +
-          'body>*:not(#cg-print){display:none!important}' +
-          '#cg-print{display:flex!important;position:fixed!important;inset:0!important;align-items:center;justify-content:center;background:#fff;z-index:2147483647}' +
-          '#cg-print img{display:block!important;width:' + wmm + 'mm!important;height:' + hmm + 'mm!important;max-width:none!important;max-height:none!important;object-fit:fill;' +
-            (guide ? 'outline:0.15mm solid #9a9a9a;' : '') + '-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
-        '}';
-      var old = L.box.querySelector('img');
-      if (old && old.src.indexOf('blob:') === 0 && old.src !== src) { try { URL.revokeObjectURL(old.src); } catch (e) { } }
-      L.box.innerHTML = '';
-      var img = new Image();
-      img.onload = function () {
-        setTimeout(function () {
-          try {
-            if (typeof window.cgPrint === 'function') window.cgPrint(title || 'Game cover', land); // Android
-            else window.print();
-            resolve();
-          } catch (e) { reject(e); }
-        }, 60);
-      };
-      img.onerror = function () { reject(new Error('the image would not load')); };
-      img.alt = title || 'Game cover';
-      L.box.appendChild(img);
-      img.src = src;
-    });
-  }
   // Pick the case whose shape is closest to the picture (stops wide covers printing on the wrong size).
   function caseForImage(ratio, preferKey) {
     var pref = CASES.find(function (c) { return c.key === preferKey; });
@@ -129,6 +89,15 @@
     var fo = document.createElement('input'); fo.type = 'checkbox'; foRow.appendChild(fo); foRow.appendChild(document.createTextNode('Front only (no spine or back)'));
     fo.onchange = function () { frontOnly = fo.checked; show(); };
     box.appendChild(foRow);
+    var winPrint = typeof window.cgPrintImage === 'function';
+    var paper = 'a4'; try { paper = localStorage.getItem('cg_paper') || (/^en-(US|CA)/.test(navigator.language || '') ? 'letter' : 'a4'); } catch (e) { }
+    if (!winPrint) {
+      var prow = document.createElement('label'); prow.className = 'ck'; prow.appendChild(document.createTextNode('Paper'));
+      var ps = document.createElement('select'); ps.style.cssText = 'width:auto;padding:6px';
+      [['a4', 'A4'], ['letter', 'Letter (US)']].forEach(function (p) { var op = document.createElement('option'); op.value = p[0]; op.textContent = p[1]; ps.appendChild(op); });
+      ps.value = paper; ps.onchange = function () { paper = ps.value; try { localStorage.setItem('cg_paper', paper); } catch (e) { } };
+      prow.appendChild(ps); box.appendChild(prow);
+    }
     var arow = document.createElement('label'); arow.className = 'ck';
     arow.appendChild(document.createTextNode('Printer adjust'));
     var ai = document.createElement('input'); ai.type = 'number'; ai.min = '80'; ai.max = '120'; ai.step = '0.5'; ai.value = adj;
@@ -137,15 +106,18 @@
     arow.appendChild(ai); arow.appendChild(document.createTextNode('%'));
     var test = document.createElement('button'); test.className = 'no tst'; test.textContent = '📏 Size test'; test.style.cssText = 'margin-left:auto;padding:7px 11px;font-size:12.5px';
     test.title = 'Prints a 10 cm square so you can check your printer';
-    test.onclick = function () { printAt(testSquare(), 100 * adj / 100, 100 * adj / 100, false, 'Size test').catch(function (e) { toast('Could not print: ' + e.message); }); };
+    test.onclick = function () { var v = Math.round(100 * adj) / 100; printExact(testSquare(), v, v, { title: 'Size test', paper: paper }).catch(function (e) { toast('Could not print: ' + e.message); }); };
     arow.appendChild(test);
     box.appendChild(arow);
     show();
     var ck = document.createElement('label'); ck.className = 'ck';
-    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Thin cut line around the edge'));
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Corner cut marks (PDF)'));
+    if (winPrint) ck.style.display = 'none';
     box.appendChild(ck);
     var tip = document.createElement('div'); tip.className = 'tip';
-    tip.innerHTML = 'In the print window set <b>Scale</b> to <b>100%</b> / <b>Actual size</b> (not "Fit to page"), paper <b>A4</b> or <b>Letter</b>. ' +
+    tip.innerHTML = (winPrint
+      ? 'Opens the normal Windows print window. The cover is drawn onto the paper at exactly this size, so nothing can stretch it. '
+      : 'Makes an exact-size PDF. If your print screen has a <b>Scale</b> option, pick <b>Actual size</b> / <b>100%</b>. ') +
       'Still a bit off? Print the <b>Size test</b>. If the square isn\'t 100 mm, set Printer adjust to <b>10000 ÷ what you measured</b> (e.g. 103 mm → 97%).';
     box.appendChild(tip);
     var row = document.createElement('div'); row.className = 'row';
@@ -157,10 +129,78 @@
     go.onclick = function () {
       close();
       var o = outSize(), sp = spineOf();
-      var p = (frontOnly && sp) ? cropFront(src, (cur.w - sp) / 2 / cur.w) : Promise.resolve(src);
-      p.then(function (u) { return printAt(u, o.w, o.h, cb.checked, opts.title); }).catch(function (e) { toast('Could not print: ' + e.message); });
+      printExact(src, o.w, o.h, { frac: (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked })
+        .catch(function (e) { toast('Could not print: ' + (e && e.message || e)); });
     };
     document.body.appendChild(wrap);
+  }
+  // Picture -> JPEG bytes (optionally only the right-hand "front" part of a wrap).
+  function toJpeg(src, frac) {
+    return new Promise(function (res, rej) {
+      var im = new Image();
+      im.onload = function () {
+        var W = im.naturalWidth, H = im.naturalHeight, sw = Math.round(W * (frac || 1));
+        var k = Math.min(1, 5000 / Math.max(sw, H)), c = document.createElement('canvas');
+        c.width = Math.round(sw * k); c.height = Math.round(H * k);
+        var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+        x.drawImage(im, W - sw, 0, sw, H, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { b ? res({ blob: b, w: c.width, h: c.height }) : rej(new Error('could not prepare the picture')); }, 'image/jpeg', 0.95);
+      };
+      im.onerror = function () { rej(new Error('the image would not load')); };
+      im.src = src;
+    });
+  }
+  var PAPERS = { a4: [595.28, 841.89], letter: [612, 792] };
+  // One-page PDF: the picture at exactly wmm x hmm, centred on A4/Letter, with corner crop marks.
+  async function makePdf(jpg, pxW, pxH, wmm, hmm, paper, marks) {
+    var bytes = new Uint8Array(await jpg.arrayBuffer());
+    var pw = wmm / 25.4 * 72, ph = hmm / 25.4 * 72, P = PAPERS[paper] || PAPERS.a4;
+    var page = pw >= ph ? [P[1], P[0]] : [P[0], P[1]];
+    if (pw > page[0] || ph > page[1]) page = [pw + 36, ph + 36];
+    var ox = (page[0] - pw) / 2, oy = (page[1] - ph) / 2;
+    var content = 'q ' + pw.toFixed(3) + ' 0 0 ' + ph.toFixed(3) + ' ' + ox.toFixed(3) + ' ' + oy.toFixed(3) + ' cm /Im0 Do Q\n';
+    if (marks) content += '0.4 w 0.55 G ' + [[ox, oy], [ox + pw, oy], [ox, oy + ph], [ox + pw, oy + ph]].map(function (p) {
+      var sx = p[0] === ox ? -1 : 1, sy = p[1] === oy ? -1 : 1;
+      return (p[0] + sx * 3) + ' ' + p[1] + ' m ' + (p[0] + sx * 14) + ' ' + p[1] + ' l S ' + p[0] + ' ' + (p[1] + sy * 3) + ' m ' + p[0] + ' ' + (p[1] + sy * 14) + ' l S';
+    }).join(' ') + '\n';
+    var enc = new TextEncoder(), parts = [], offs = [], len = 0;
+    function push(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
+    function obj(n, body) { offs[n] = len; push(n + ' 0 obj\n'); body(); push('\nendobj\n'); }
+    push('%PDF-1.4\n');
+    obj(1, function () { push('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>'); });
+    obj(2, function () { push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>'); });
+    obj(3, function () { push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + page[0].toFixed(2) + ' ' + page[1].toFixed(2) + '] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>'); });
+    obj(4, function () { push('<< /Type /XObject /Subtype /Image /Width ' + pxW + ' /Height ' + pxH + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n'); push(bytes); push('\nendstream'); });
+    obj(5, function () { push('<< /Length ' + enc.encode(content).length + ' >>\nstream\n' + content + 'endstream'); });
+    var xref = len;
+    push('xref\n0 6\n0000000000 65535 f \n' + [1, 2, 3, 4, 5].map(function (n) { return String(offs[n]).padStart(10, '0') + ' 00000 n \n'; }).join(''));
+    push('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  function b64Of(blob) {
+    return new Promise(function (r, j) { var f = new FileReader(); f.onload = function () { r(String(f.result).split(',')[1]); }; f.onerror = j; f.readAsDataURL(blob); });
+  }
+  // Send to the printer with nothing allowed to resize it.
+  async function printExact(src, wmm, hmm, o) {
+    o = o || {};
+    var j = await toJpeg(src, o.frac);
+    var title = (o.title || 'Game cover').replace(/[<>:"\/\\|?*]/g, '').slice(0, 60);
+    if (typeof window.cgPrintImage === 'function') { // Windows app: real print dialog, drawn at exact size
+      toast('Opening the print window…');
+      var r = await window.cgPrintImage(await b64Of(j.blob), wmm, hmm, title);
+      if (r === 'clipped') toast('Printed, but it is bigger than the paper so the edges were cut off. Try bigger paper or Front only.');
+      else if (r === 'printed') toast('Sent to the printer ✔  ' + wmm + ' × ' + hmm + ' mm');
+      return;
+    }
+    var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks);
+    if (typeof window.cgPrintPdf === 'function') { await window.cgPrintPdf(title, await b64Of(pdf), wmm >= hmm); return; } // Android
+    var url = URL.createObjectURL(pdf), win = null;
+    try { win = window.open(url, '_blank'); } catch (e) { }
+    if (!win) {
+      var a = document.createElement('a'); a.setAttribute('data-cg', '1'); a.href = url; a.download = title + ' (print).pdf';
+      document.body.appendChild(a); a.click(); a.remove();
+      toast('Saved the PDF. Open it and print at Actual size / 100%');
+    } else toast('PDF opened: print it at Actual size / 100%');
   }
   function cropFront(src, frac) {
     return new Promise(function (res, rej) {
@@ -179,7 +219,7 @@
     var t = '';
     for (var i = 0; i <= 100; i += 1) { var L = i % 10 === 0 ? 8 : i % 5 === 0 ? 5 : 3; t += '<line x1="' + i + '" y1="0" x2="' + i + '" y2="' + L + '"/><line x1="0" y1="' + i + '" x2="' + L + '" y2="' + i + '"/>'; }
     for (var j = 10; j < 100; j += 10) t += '<text x="' + j + '" y="12" font-size="3.2" text-anchor="middle">' + j / 10 + '</text>';
-    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect x="0.15" y="0.15" width="99.7" height="99.7" fill="#fff" stroke="#000" stroke-width="0.3"/>' +
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1181" height="1181" viewBox="0 0 100 100"><rect x="0.15" y="0.15" width="99.7" height="99.7" fill="#fff" stroke="#000" stroke-width="0.3"/>' +
       '<g stroke="#000" stroke-width="0.2">' + t + '</g><g font-family="Arial" fill="#000">' +
       '<text x="50" y="44" font-size="6" text-anchor="middle" font-weight="bold">10 cm × 10 cm</text>' +
       '<text x="50" y="54" font-size="3.6" text-anchor="middle">Measure this square with a ruler.</text>' +
@@ -188,7 +228,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, at: printAt };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)

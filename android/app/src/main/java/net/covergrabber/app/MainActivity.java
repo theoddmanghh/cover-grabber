@@ -10,6 +10,11 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PageRange;
+import android.os.CancellationSignal;
+import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -256,6 +261,34 @@ public class MainActivity extends Activity {
             }
             case "cgSaveText":
                 return saveToDownloads("", a.getString(0), a.getString(1).getBytes(StandardCharsets.UTF_8));
+            case "cgPrintPdf": {
+                final String title = a.optString(0, "Game cover");
+                final byte[] pdf = Base64.decode(a.getString(1), Base64.DEFAULT);
+                final boolean land = a.optBoolean(2, true);
+                final File f = new File(getCacheDir(), "print.pdf");
+                try (FileOutputStream o = new FileOutputStream(f)) { o.write(pdf); }
+                runOnUiThread(() -> {
+                    PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                    PrintAttributes attrs = new PrintAttributes.Builder()
+                        .setMediaSize(land ? PrintAttributes.MediaSize.ISO_A4.asLandscape() : PrintAttributes.MediaSize.ISO_A4.asPortrait())
+                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
+                    pm.print(title, new PrintDocumentAdapter() {
+                        @Override public void onLayout(PrintAttributes o, PrintAttributes n, CancellationSignal c, LayoutResultCallback cb, android.os.Bundle e) {
+                            if (c.isCanceled()) { cb.onLayoutCancelled(); return; }
+                            cb.onLayoutFinished(new PrintDocumentInfo.Builder(title + ".pdf")
+                                .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT).setPageCount(1).build(), true);
+                        }
+                        @Override public void onWrite(PageRange[] pages, ParcelFileDescriptor dest, CancellationSignal c, WriteResultCallback cb) {
+                            try (InputStream in = new FileInputStream(f); OutputStream out = new FileOutputStream(dest.getFileDescriptor())) {
+                                byte[] buf = new byte[65536]; int n;
+                                while ((n = in.read(buf)) > 0) { if (c.isCanceled()) { cb.onWriteCancelled(); return; } out.write(buf, 0, n); }
+                                cb.onWriteFinished(new PageRange[]{ PageRange.ALL_PAGES });
+                            } catch (Exception ex) { cb.onWriteFailed(ex.getMessage()); }
+                        }
+                    }, attrs);
+                });
+                return true;
+            }
             case "cgPrint": {
                 final String title = a.optString(0, "Game cover");
                 final boolean land = a.optBoolean(1, true);

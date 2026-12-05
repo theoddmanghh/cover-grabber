@@ -317,6 +317,19 @@ func main() {
 		return p, os.WriteFile(p, []byte(text), 0o644)
 	})
 
+	// Print a picture at its exact size in millimetres through the Windows print dialog.
+	w.Bind("cgPrintImage", func(b64 string, wmm, hmm float64, title string) (string, error) {
+		data, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return "", err
+		}
+		res, err := printImageMM(uintptr(w.Window()), data, wmm, hmm, clean(title))
+		if err == errCancelled {
+			return "cancelled", nil
+		}
+		return res, err
+	})
+
 	w.Bind("cgOpenFolder", func(path string) error {
 		root := coversRoot()
 		_ = os.MkdirAll(root, 0o755)

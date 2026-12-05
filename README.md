@@ -21,6 +21,8 @@ Get everything from the [Releases](../../releases) page:
 | `Cover-Grabber-Extension.zip` | Chrome / Edge | Unzip, open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick the folder. Then click the extension's icon. |
 | `Cover-Maker.html` | Any browser | Just the cover maker as one web page (no cover downloading). |
 
+> 📋 **[Update log](CHANGELOG.md)** · ⚠ **[Known issues](KNOWN-ISSUES.md)**: please read before reporting a problem.
+
 ## Features
 
 **Cover browser**
@@ -28,7 +30,7 @@ Get everything from the [Releases](../../releases) page:
 - Previews, region / format / case-type labels, one-click **Download** or **Download all**
 - Saves to `Downloads\Game Covers\<Console>\Game Name.jpg`
 - Ads and trackers blocked; game lists and previews cached for speed
-- **Print at real size**: prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
+- **Print at real size**: the Windows app prints through the normal Windows print window, drawing the cover at its exact size (phones and browsers get an exact-size PDF). Prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
 - **Favourites** ⭐, **recently viewed**, 🎲 random game, ← / → to flip between games
 - Smarter search ("spiderman" finds *Spider-Man*, `&` = "and"), press Enter to open the top result, `/` to jump to search
 - Click a cover to see it full size, or **copy the picture** to paste anywhere

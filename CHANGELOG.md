@@ -1,0 +1,42 @@
+# Update log
+
+Newest first. Each version also lists problems that were found in it and fixed later.
+
+## 1.3.1
+**Printing that is exactly the right size**
+- **Windows app:** 🖨 Print now opens the normal Windows print window and draws the cover straight onto the paper at its exact size in millimetres. There's no browser print preview and no "fit to page" step, so nothing can stretch it.
+- **Android app:** prints a ready-made exact-size PDF through Android's own print screen.
+- **HTML version / extension:** opens an exact-size PDF to print. Choose **Actual size / 100%** if your print screen asks.
+- If the cover is wider than your paper in one direction, the Windows app turns it automatically.
+- The 📏 Size test now prints the same way, so it measures your printer itself.
+- New **Paper** choice (A4 / Letter) for the PDF versions.
+
+## 1.3.0
+- 🖨 **Print** button on every cover (online and offline) and in the cover maker, picking the right case size automatically.
+- **Front only** printing, **Printer adjust** setting and a **10 cm size test** page.
+- ⭐ **Favourites**, 🕘 **Recently viewed**, 🎲 **Random** game.
+- Smarter search ("spiderman" finds *Spider-Man*, `&` = "and"), **Enter** opens the top result, **/** jumps to search.
+- ‹ › arrows / ← → keys to flip between games.
+- Click a cover to see it full size, 📋 **Copy picture** to paste anywhere.
+- **Download all** shows progress. Version number shown at the bottom.
+
+*Found later, fixed in 1.3.1:* printing went through the browser's print preview, which could resize the cover, so some printers printed it too big.
+
+## 1.2.0
+- Phone-friendly layout for the Android app and the HTML cover maker (smaller buttons, tabs in the cover maker).
+- Fixed cover pictures and logos not loading in the Android app.
+- HTML cover maker now starts on iPhone (it was blocked inside the Files app preview) and shows a readable message if something goes wrong.
+
+## 1.1.0
+- First full release built automatically: Windows app, **Android app (APK)**, **browser extension** and the **HTML cover maker**.
+- Clean commit history and credits.
+
+*Found later, fixed in 1.2.0:* the phone layout was too big, Android cover pictures didn't load, and the HTML version showed "unknown script error" on iPhone.
+
+## 1.0.0
+- First version: Windows app for The Cover Project covers (Wii, Xbox 360, Xbox One, PS3, PS4, PS5, 3DS, DS).
+- Search, console filters, one-click downloads to `Downloads\Game Covers`, ads blocked.
+- Offline library with small copies of everything you download.
+- Cover maker with real case sizes, real console strips and logos cut from real covers.
+
+*Found later:* only the Windows app was included. Phone, extension and HTML versions came in 1.1.0.

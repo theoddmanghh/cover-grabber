@@ -65,20 +65,16 @@ jobs:
     needs: [windows, web, android]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { merge-multiple: true }
+      - name: Write the release description (update log + known issues)
+        run: python3 tools/release-notes.py "${{ github.event.inputs.release }}" > release-body.md
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.release }}
           name: Cover Grabber ${{ github.event.inputs.release }}
-          body: |
-            **Downloads**
-            - `Cover-Grabber.exe`: Windows app (Windows 10/11). Unsigned, so choose *More info → Run anyway* if Windows warns you.
-            - `Cover-Grabber.apk`: Android app (Android 10+). Allow "install unknown apps" for your browser/files app to install it.
-            - `Cover-Grabber-Extension.zip`: Chrome / Edge extension. Unzip, open `chrome://extensions`, turn on Developer mode, *Load unpacked*, pick the folder.
-            - `Cover-Maker.html`: the cover maker as a single web page. Open it in any browser.
-
-            All cover art comes from [The Cover Project](https://www.thecoverproject.net) community. Unofficial fan tool, not affiliated with The Cover Project. Game artwork and logos belong to their owners.
+          body_path: release-body.md
           files: |
             Cover-Grabber.exe
             Cover-Grabber.apk

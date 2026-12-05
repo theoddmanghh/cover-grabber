@@ -1,0 +1,28 @@
+# Known issues
+
+Read this before reporting a problem. Most of these are expected, and most have an easy fix.
+
+**Installing**
+- **Windows says "Windows protected your PC".** The app isn't code-signed (that costs money), so SmartScreen warns about it. Click **More info → Run anyway**.
+- **Android blocks the APK or Play Protect warns.** Allow *Install unknown apps* for your browser/Files app, then tap **Install anyway**. Needs Android 10 or newer.
+- **The browser extension shows a "developer mode" warning.** That's normal for extensions installed from a zip. Keep it on, or the extension turns off.
+
+**Using it**
+- **"The Cover Project wants a quick human check".** The site has a security check. Complete it yourself and the app comes straight back. The app never solves it for you.
+- **The first time you open a console it takes a while.** The whole game list is downloaded once and then saved, so it's fast after that.
+- **A cover won't print, copy or open in the cover maker.** Some covers on the site are PDFs, not pictures. Download it and print the PDF at **Actual size / 100%**.
+- **Offline copies look softer.** Offline copies are squeezed under 1 MB to save space. Go online for full quality.
+- **Automatic logo cutting isn't perfect** on unusual covers. Use ✂ to cut it out yourself.
+- **📋 Copy picture doesn't work** in some Android versions and browsers. Use Download instead.
+- **The site changed and something broke.** Cover Grabber reads The Cover Project's pages, so a big site redesign can break it until it's updated.
+
+**Printing**
+- **Still a little too big or small?** Print the 📏 **Size test** and measure the square. If it isn't 100 mm, set **Printer adjust** to 10000 ÷ what you measured (e.g. 103 mm → 97%). It's remembered.
+- **PDF versions (Android, HTML, extension):** if the print screen has a *Scale* or *Fit to page* option, pick **Actual size / 100%**.
+- **DS, 3DS and Switch case sizes are approximate.** Do a test print first. Covers bigger than the paper get their edges cut off. Use **Front only** or bigger paper.
+
+**iPhone**
+- There's no iPhone app. Use the **HTML version** (the cover maker) in **Safari**. Opening it from the Files app preview can stop it from working or saving.
+
+**Other**
+- Unofficial fan tool, not affiliated with The Cover Project. All artwork belongs to its owners.
