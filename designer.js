@@ -4,7 +4,7 @@
    - Cut logos off real covers (✂) and reuse them from "My logos".
    Console looks are drawn from scratch; no official logos are bundled. */
 (function () {
-  if (window.top !== window || window.__cgDesigner) return;
+  if ((window.top !== window && !window.__CG_STANDALONE) || window.__cgDesigner) return;
 
   var DPI = 300, MM = DPI / 25.4;
   // Full-wrap insert sizes (width x height incl. spine), in mm. "approx" = check with a test print.

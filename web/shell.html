@@ -18,6 +18,13 @@
 <div class="note">Cover maker (web version). For downloading covers and the automatic logos, get the
 <a href="https://github.com/theoddmanghh/cover-grabber/releases">Cover Grabber app or browser extension</a>.
 Covers come from <a href="https://www.thecoverproject.net">The Cover Project</a>. Unofficial fan tool.</div>
+<div id="err" style="display:none;position:fixed;inset:auto 10px 60px 10px;z-index:99;background:#3a1020;color:#ffd0d8;border:1px solid #ff5a7a;border-radius:10px;padding:10px 12px;font:12px/1.4 monospace;white-space:pre-wrap"></div>
+<script>
+  window.__CG_STANDALONE = true; // run even inside a preview frame (e.g. the iPhone Files app)
+  function cgShowError(msg) { var e = document.getElementById('err'); e.style.display = 'block'; e.textContent += (e.textContent ? '\n' : '') + msg; }
+  window.addEventListener('error', function (ev) { cgShowError('Error: ' + (ev.message || 'unknown') + (ev.lineno ? ' (line ' + ev.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (ev) { cgShowError('Error: ' + (ev.reason && (ev.reason.message || ev.reason))); });
+</script>
 <script>
 (function () {
   // the small helpers the cover maker expects from the main app
@@ -42,7 +49,8 @@ Covers come from <a href="https://www.thecoverproject.net">The Cover Project</a>
 /*DESIGNER*/
 </script>
 <script>
-  window.__cgDesigner.open();
+  try { window.__cgDesigner.open(); }
+  catch (e) { cgShowError('Could not start the cover maker: ' + (e && e.message || e) + '\nTip: open this page in Safari or Chrome rather than a file preview.'); }
   // keep it open: the close button just hides it, so bring it back
   setInterval(function () { var d = document.querySelector('.dz.hidden'); if (d) d.classList.remove('hidden'); }, 500);
 </script>
