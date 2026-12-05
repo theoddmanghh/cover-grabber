@@ -21,8 +21,9 @@ Read this before reporting a problem. Most of these are expected, and most have 
 
 **Printing**
 - **Use the Exact-size PDF option (the default).** In your PDF app's print window, set **Scale** to **Actual size / 100%**, not "Fit" or "Shrink oversized pages". Otherwise the PDF app resizes it.
+- **Still the wrong size or off-centre with the PDF?** Every printer is a bit different. In the print window, click 🎯 **Alignment test**, measure the 4 gaps from the paper edge to the lines, and click **Fix it**. Every PDF after that is made to come out right on your printer. Redo it if you change printer or paper.
 - **Using the Cover Grabber print screen and it comes out too small, too big or off to one side?** Some printers (or their drivers) shrink and shift everything. Click 🎯 **Alignment test**, measure the 4 gaps from the paper edge to the lines, then click **Fix it**. It's saved per printer.
-- **Still a little too big or small?** Print the 📏 **Size test** and measure the square. If it isn't 100 mm, set **Printer adjust** to 10000 ÷ what you measured (e.g. 103 mm → 97%). It's remembered.
+- **Only slightly off?** Print the 📏 **Size test** and measure the square. If it isn't 100 mm, set **Printer adjust** to 10000 ÷ what you measured (e.g. 103 mm → 97%). It's remembered.
 - **PDF versions (Android, HTML, extension):** if the print screen has a *Scale* or *Fit to page* option, pick **Actual size / 100%**.
 - **Your printer's own settings can still change it.** If the printer's *Preferences / Properties* has **Borderless**, **Fit to page**, **Zoom** or **Poster** turned on, turn them off. Those happen inside the printer after the app has sent the page.
 - **DVD-size covers don't fit on US Letter paper.** A DVD wrap is 273 mm tall when turned, and Letter is only 279 mm, so the printer's margins cut it. Use **A4** (or bigger) paper, or **Front only**.

@@ -6,6 +6,7 @@ Newest first. Each version also lists problems that were found in it and fixed l
 **Printing goes back to the PDF way that works**
 - 🖨 Print on Windows now makes an **exact-size PDF** by default and opens it in your normal PDF app (Edge, Acrobat…), the method that prints at the true size. The PDF is also kept in `Downloads\Game Covers\Print`.
 - New **How to print** choice: *Exact-size PDF (recommended)*, *Cover Grabber print screen* or *Windows print window*.
+- **Works with any printer:** the PDF method now has its own 🎯 **Alignment test** too (Windows, Mac, Linux, Android and the HTML version). If a printer or PDF app shrinks or shifts things, print the test sheet once, type in the 4 gaps, and every PDF after that is made pre-corrected for that printer.
 - The 🎯 **Alignment test** now fixes printers that print **too small or too big** as well as off to one side. It measures your printer's scale and shift from the 4 gaps and corrects both.
 - Windows display scaling (e.g. 125%) can no longer affect printing from the print screen.
 

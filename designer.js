@@ -116,6 +116,45 @@
     test.onclick = function () { if (useOwn && own) { own.sizeTest(); return; } var v = Math.round(100 * adj) / 100; printExact(testSquare(), v, v, { title: 'Size test', paper: paper, mode: mode }).catch(function (e) { toast('Could not print: ' + e.message); }); };
     arow.appendChild(test);
     box.appendChild(arow);
+    // 🎯 Alignment test for the PDF method (works with any printer / PDF app)
+    var pal = document.createElement('div'); pal.className = 'pal';
+    var pat = document.createElement('button'); pat.className = 'no tst'; pat.textContent = '🎯 Alignment test'; pat.style.cssText = 'padding:7px 11px;font-size:12.5px';
+    var pinfo = document.createElement('span'); pinfo.style.cssText = 'font-size:12px;color:#cfc9e0;margin-left:8px';
+    var pmeas = document.createElement('div'); pmeas.className = 'meas'; pmeas.style.display = 'none';
+    pmeas.innerHTML = '<div style="margin-bottom:6px">On the test sheet, measure from the <b>edge of the paper</b> to each line, in <b>mm</b>:</div>';
+    var pin = ['Left', 'Right', 'Top', 'Bottom'].map(function (n) { var i = document.createElement('input'); i.type = 'number'; i.step = '0.5'; i.style.cssText = 'width:56px;padding:5px;border-radius:7px;border:1px solid #4a4360;background:#262236;color:#fff'; return [n, i]; });
+    var prr = document.createElement('div'); prr.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center';
+    pin.forEach(function (p) { prr.appendChild(document.createTextNode(p[0])); prr.appendChild(p[1]); });
+    var pfix = document.createElement('button'); pfix.className = 'go'; pfix.textContent = 'Fix it'; pfix.style.cssText = 'padding:6px 12px;font-size:13px'; prr.appendChild(pfix);
+    pmeas.appendChild(prr);
+    var preset = document.createElement('a'); preset.href = '#'; preset.textContent = 'Reset'; preset.style.cssText = 'color:#ffd23f;margin-left:6px;font-size:12px';
+    function testPaper() { var P = PAPERS[paper] || PAPERS.a4; return { paperW: P[1] / 72 * 25.4, paperH: P[0] / 72 * 25.4 }; } // landscape, like most covers
+    function pdfCalInfo() {
+      var c = lsGet(pdfCalKey(paper), null);
+      pinfo.textContent = c ? '✔ Corrected for this printer (' + Math.round(c.sx * 1000) / 10 + '%, shift ' + Math.round(c.ox * 10) / 10 + ' / ' + Math.round(c.oy * 10) / 10 + ' mm)' : 'Only needed if the print comes out the wrong size or off-centre';
+      if (c) pinfo.appendChild(preset);
+    }
+    preset.onclick = function (e) { e.preventDefault(); try { localStorage.removeItem(pdfCalKey(paper)); } catch (x) { } pdfCalInfo(); toast('Correction reset'); };
+    pat.onclick = function () {
+      var T = testPaper();
+      printExact(alignmentPage(T), T.paperW, T.paperH, { title: 'Alignment test', paper: paper, mode: 'pdf', raw: true })
+        .then(function () { pmeas.style.display = ''; }, function (e) { toast('Could not print: ' + (e && e.message || e)); });
+    };
+    pfix.onclick = function () {
+      var v = pin.map(function (p) { return parseFloat(p[1].value); }), L = v[0], R = v[1], Tt = v[2], B = v[3], T = testPaper();
+      var c = lsGet(pdfCalKey(paper), null) || { sx: 1, ox: 0, sy: 1, oy: 0 }, hx = L >= 0 && R >= 0, hy = Tt >= 0 && B >= 0;
+      if (!hx && !hy) return toast('Type in at least Left + Right (or Top + Bottom)');
+      if (hx) { var sx = (T.paperW - R - L) / (T.paperW - 40); if (!(sx > 0.5 && sx < 1.5)) return toast('Those numbers don\'t look right (mm from the paper edge, e.g. 20)'); c.sx = sx; c.ox = L - 20 * sx; }
+      if (hy) { var sy = (T.paperH - B - Tt) / (T.paperH - 40); if (!(sy > 0.5 && sy < 1.5)) return toast('Those numbers don\'t look right (mm from the paper edge, e.g. 20)'); c.sy = sy; c.oy = Tt - 20 * sy; }
+      if (hx && !hy) { c.sy = c.sx; c.oy = 0; }
+      lsSet(pdfCalKey(paper), c); pdfCalInfo(); pmeas.style.display = 'none';
+      toast('Fixed ✔ Every PDF from now on is made to come out the right size on this printer');
+    };
+    pal.appendChild(pat); pal.appendChild(pinfo); pal.appendChild(pmeas);
+    pal.style.margin = '6px 0';
+    box.appendChild(pal);
+    pdfCalInfo();
+    if (prow) prow.querySelector('select').addEventListener('change', pdfCalInfo);
     show();
     var ck = document.createElement('label'); ck.className = 'ck';
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Corner cut marks (PDF)'));
@@ -190,6 +229,7 @@
         if (useOwn) meas.style.display = meas.dataset.on ? '' : 'none';
         pv.style.display = useOwn ? 'none' : '';
         if (prow) prow.style.display = mode === 'pdf' ? '' : 'none';
+        pal.style.display = mode === 'pdf' ? '' : 'none';
         tip.innerHTML = mode === 'own' ? 'Cover Grabber prints this itself: the preview shows where it lands on the paper (dashed line = what your printer can reach). If it comes out the wrong size or off to one side, do the 🎯 Alignment test once.'
           : mode === 'pdf' ? 'Makes an <b>exact-size PDF</b> and opens it in your PDF app. Print it from there with <b>Scale: Actual size / 100%</b> (not "Fit"). The PDF is also kept in <b>Downloads\\Game Covers\\Print</b>.'
           : 'Opens the normal Windows print window and draws the cover at exactly this size.';
@@ -318,12 +358,18 @@
   }
   var PAPERS = { a4: [595.28, 841.89], letter: [612, 792] };
   // One-page PDF: the picture at exactly wmm x hmm, centred on A4/Letter, with corner crop marks.
-  async function makePdf(jpg, pxW, pxH, wmm, hmm, paper, marks) {
+  async function makePdf(jpg, pxW, pxH, wmm, hmm, paper, marks, cal) {
     var bytes = new Uint8Array(await jpg.arrayBuffer());
     var pw = wmm / 25.4 * 72, ph = hmm / 25.4 * 72, P = PAPERS[paper] || PAPERS.a4;
     var page = pw >= ph ? [P[1], P[0]] : [P[0], P[1]];
     if (pw > page[0] || ph > page[1]) page = [pw + 36, ph + 36];
     var ox = (page[0] - pw) / 2, oy = (page[1] - ph) / 2;
+    if (cal && (cal.sx !== 1 || cal.sy !== 1 || cal.ox || cal.oy)) {
+      // what comes out = o + s × what's in the PDF (mm, from the top-left), so build it pre-corrected
+      var k = 72 / 25.4, topMM = (page[1] - oy - ph) / k, leftMM = ox / k;
+      var nl = (leftMM - cal.ox) / cal.sx, nt = (topMM - cal.oy) / cal.sy;
+      pw = pw / cal.sx; ph = ph / cal.sy; ox = nl * k; oy = page[1] - nt * k - ph;
+    }
     var content = 'q ' + pw.toFixed(3) + ' 0 0 ' + ph.toFixed(3) + ' ' + ox.toFixed(3) + ' ' + oy.toFixed(3) + ' cm /Im0 Do Q\n';
     if (marks) content += '0.4 w 0.55 G ' + [[ox, oy], [ox + pw, oy], [ox, oy + ph], [ox + pw, oy + ph]].map(function (p) {
       var sx = p[0] === ox ? -1 : 1, sy = p[1] === oy ? -1 : 1;
@@ -346,6 +392,7 @@
   function b64Of(blob) {
     return new Promise(function (r, j) { var f = new FileReader(); f.onload = function () { r(String(f.result).split(',')[1]); }; f.onerror = j; f.readAsDataURL(blob); });
   }
+  function pdfCalKey(paper) { return 'cg_pdfcal_' + (paper || 'a4'); }
   // Send to the printer with nothing allowed to resize it.
   async function printExact(src, wmm, hmm, o) {
     o = o || {};
@@ -358,7 +405,7 @@
       else if (r.indexOf('printed') === 0) toast('Sent to the printer ✔  ' + wmm + ' × ' + hmm + ' mm, centred (' + info + ')');
       return;
     }
-    var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks);
+    var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks, o.raw ? null : lsGet(pdfCalKey(o.paper), null));
     if (typeof window.cgPrintPdf === 'function') { await window.cgPrintPdf(title, await b64Of(pdf), wmm >= hmm); return; } // Android
     if (typeof window.cgOpenPdf === 'function') { // desktop apps: saved and opened in the normal PDF app
       await window.cgOpenPdf(title + ' (print)', await b64Of(pdf));
