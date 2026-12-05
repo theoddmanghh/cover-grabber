@@ -2,6 +2,13 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.5.0
+**Mac and Linux apps** 🍎🐧
+- New **macOS app** (Apple Silicon and Intel, macOS 11+) and **Linux app**, with the same browsing, downloads, offline library, favourites and cover maker as Windows.
+- Ads and the site's old scripts are blocked on Mac/Linux too, before they can run.
+- Printing on Mac/Linux makes an exact-size PDF and opens it in Preview / your PDF viewer to print.
+- Downloads go to `Downloads/Game Covers`, same as Windows.
+
 ## 1.4.0
 **Cover Grabber's own print screen (Windows app)**
 - 🖨 Print now opens Cover Grabber's **own print screen**, with a **live preview** of the sheet showing exactly where the cover will land. The dashed line marks what your printer can reach.

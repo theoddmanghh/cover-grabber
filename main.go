@@ -1,4 +1,4 @@
-// Cover Grabber — a small Windows app for finding and downloading printable
+// Cover Grabber — a small app (Windows, macOS, Linux) for finding and downloading printable
 // game covers from The Cover Project (https://www.thecoverproject.net).
 package main
 
@@ -18,10 +18,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	webview2 "github.com/jchv/go-webview2"
-	"github.com/jchv/go-webview2/pkg/edge"
-	"golang.org/x/sys/windows"
 )
 
 //go:embed app.js
@@ -48,7 +44,7 @@ func coversRoot() string {
 	return filepath.Join(home, "Downloads", "Game Covers")
 }
 
-var dataDir = filepath.Join(os.Getenv("LOCALAPPDATA"), "CoverGrabber")
+var dataDir = appDataDir()
 
 func offlineDir() string { return filepath.Join(dataDir, "offline") }
 func cacheDir() string   { return filepath.Join(dataDir, "cache") }
@@ -79,17 +75,6 @@ func uniquePath(dir, name string) string {
 		}
 	}
 	return p
-}
-
-// shellOpen asks Windows to open something normally (a folder, a web link...).
-func shellOpen(file, args string) error {
-	verb, _ := windows.UTF16PtrFromString("open")
-	f, _ := windows.UTF16PtrFromString(file)
-	var a *uint16
-	if args != "" {
-		a, _ = windows.UTF16PtrFromString(args)
-	}
-	return windows.ShellExecute(0, verb, f, a, nil, windows.SW_SHOWNORMAL)
 }
 
 // ---------- offline library ----------
@@ -163,38 +148,6 @@ func hostIs(host string, list []string) bool {
 	return false
 }
 
-func shouldBlock(raw string, ctx edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT) bool {
-	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
-		return false
-	}
-	host := u.Hostname()
-	if hostIs(host, adHosts) {
-		return true
-	}
-	if hostIs(host, []string{"thecoverproject.net"}) {
-		// The app replaces the site's page, so the site's own scripts (old Prototype.js etc.)
-		// aren't needed - and they break the app. Cloudflare's check scripts stay allowed.
-		p := strings.ToLower(u.Path)
-		if strings.HasSuffix(p, ".js") && !strings.HasPrefix(p, "/cdn-cgi/") {
-			return true
-		}
-	}
-	if hostIs(host, trustedHosts) {
-		return false
-	}
-	switch ctx {
-	case edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT,
-		edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
-		edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
-		edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET,
-		edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE,
-		edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING:
-		return true // outside scripts, frames and videos are almost always ads/trackers
-	}
-	return false // images / downloads from other hosts (e.g. the cover CDN) stay allowed
-}
-
 // ---------- local server (offline page + offline images) ----------
 
 const offlineShell = `<!doctype html><html><head><meta charset="utf-8"><title>Cover Grabber</title></head><body></body></html>`
@@ -241,56 +194,15 @@ func main() {
 
 	localURL, _ := startLocalServer()
 
-	w := webview2.NewWithOptions(webview2.WebViewOptions{
-		Debug:     false,
-		AutoFocus: true,
-		DataPath:  dataDir,
-		WindowOptions: webview2.WindowOptions{
-			Title:  "Cover Grabber",
-			Width:  1280,
-			Height: 840,
-			IconId: 1,
-			Center: true,
-		},
-	})
+	w := newView(localURL)
 	if w == nil {
-		shellOpen("https://go.microsoft.com/fwlink/p/?LinkId=2124703", "")
 		return
 	}
-	defer w.Destroy()
-
-	// Block ads and trackers at the network level.
-	if cw, ok := w.(interface{ Chromium() *edge.Chromium }); ok {
-		if ch := cw.Chromium(); ch != nil {
-			ch.WebResourceRequestedCallback = func(req *edge.ICoreWebView2WebResourceRequest, args *edge.ICoreWebView2WebResourceRequestedEventArgs) {
-				uri, err := req.GetUri()
-				if err != nil {
-					return
-				}
-				ctx := guessContext(uri)
-				if shouldBlock(uri, ctx) {
-					if env := ch.Environment(); env != nil {
-						if resp, err := env.CreateWebResourceResponse(nil, 403, "Blocked", ""); err == nil {
-							_ = args.PutResponse(resp)
-						}
-					}
-				}
-			}
-			for _, c := range []edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT{
-				edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
-				edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA, edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_WEBSOCKET,
-				edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_EVENT_SOURCE, edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_PING,
-				edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST,
-				edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET,
-			} {
-				ctxFilters[c] = true
-				ch.AddWebResourceRequestedFilter("*", c)
-			}
-		}
-	}
+	defer w.destroy()
+	registerPlatform(w)
 
 	// Save a cover / design into Downloads\Game Covers\<folder>\
-	w.Bind("cgSave", func(folder, name, b64 string) (string, error) {
+	w.bind("cgSave", func(folder, name, b64 string) (string, error) {
 		if !allowedExt[strings.ToLower(filepath.Ext(name))] {
 			return "", errors.New("only image or PDF covers can be saved")
 		}
@@ -306,7 +218,7 @@ func main() {
 		return p, os.WriteFile(p, data, 0o644)
 	})
 
-	w.Bind("cgSaveText", func(name, text string) (string, error) {
+	w.bind("cgSaveText", func(name, text string) (string, error) {
 		name = clean(name)
 		if !strings.HasSuffix(strings.ToLower(name), ".txt") {
 			return "", errors.New("txt only")
@@ -317,39 +229,16 @@ func main() {
 		return p, os.WriteFile(p, []byte(text), 0o644)
 	})
 
-	// Print a picture at its exact size in millimetres through the Windows print dialog.
-	w.Bind("cgPrintImage", func(b64 string, wmm, hmm float64, title string) (string, error) {
-		data, err := base64.StdEncoding.DecodeString(b64)
-		if err != nil {
-			return "", err
-		}
-		res, err := printImageMM(uintptr(w.Window()), data, wmm, hmm, clean(title))
-		if err == errCancelled {
-			return "cancelled", nil
-		}
-		return res, err
-	})
-
-	w.Bind("cgPrinters", func() ([]map[string]any, error) { return listPrinters() })
-	w.Bind("cgPrinterPage", func(name string) (map[string]float64, error) { return printerPage(name) })
-	w.Bind("cgPrintPlaced", func(b64, name, title string, xmm, ymm, wmm, hmm float64, rotate bool, copies float64) (string, error) {
-		data, err := base64.StdEncoding.DecodeString(b64)
-		if err != nil {
-			return "", err
-		}
-		return printPlaced(data, name, clean(title), xmm, ymm, wmm, hmm, rotate, int(copies))
-	})
-
-	w.Bind("cgOpenFolder", func(path string) error {
+	w.bind("cgOpenFolder", func(path string) error {
 		root := coversRoot()
 		_ = os.MkdirAll(root, 0o755)
 		if path != "" && strings.HasPrefix(filepath.Clean(path), root) {
-			return shellOpen("explorer.exe", `/select,"`+filepath.Clean(path)+`"`)
+			return revealFile(filepath.Clean(path))
 		}
 		return shellOpen(root, "")
 	})
 
-	w.Bind("cgOpenURL", func(u string) error {
+	w.bind("cgOpenURL", func(u string) error {
 		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
 			return errors.New("only web links")
 		}
@@ -357,16 +246,16 @@ func main() {
 	})
 
 	// Small text cache (game lists) kept on disk so it works offline.
-	w.Bind("cgCachePut", func(key, value string) error {
+	w.bind("cgCachePut", func(key, value string) error {
 		return os.WriteFile(filepath.Join(cacheDir(), clean(key)+".json"), []byte(value), 0o644)
 	})
-	w.Bind("cgCacheGet", func(key string) string {
+	w.bind("cgCacheGet", func(key string) string {
 		b, _ := os.ReadFile(filepath.Join(cacheDir(), clean(key)+".json"))
 		return string(b)
 	})
 
 	// Offline library: compressed copies of covers.
-	w.Bind("cgOfflineStore", func(platform, gameID, title, label, idx, ext, b64 string) (string, error) {
+	w.bind("cgOfflineStore", func(platform, gameID, title, label, idx, ext, b64 string) (string, error) {
 		ext = "." + strings.ToLower(strings.TrimPrefix(ext, "."))
 		if !allowedExt[ext] {
 			return "", errors.New("bad type")
@@ -404,13 +293,13 @@ func main() {
 		}
 		return file, saveIndex()
 	})
-	w.Bind("cgOfflineIndex", func() string {
+	w.bind("cgOfflineIndex", func() string {
 		indexMu.Lock()
 		defer indexMu.Unlock()
 		b, _ := json.Marshal(index)
 		return string(b)
 	})
-	w.Bind("cgOfflineExport", func(file, folder, name string) (string, error) {
+	w.bind("cgOfflineExport", func(file, folder, name string) (string, error) {
 		src := filepath.Join(offlineDir(), filepath.FromSlash(file))
 		if !strings.HasPrefix(filepath.Clean(src), offlineDir()+string(os.PathSeparator)) {
 			return "", errors.New("bad file")
@@ -425,7 +314,7 @@ func main() {
 		return p, os.WriteFile(p, data, 0o644)
 	})
 
-	w.Bind("cgOfflineRead", func(file string) (string, error) {
+	w.bind("cgOfflineRead", func(file string) (string, error) {
 		src := filepath.Join(offlineDir(), filepath.FromSlash(file))
 		if !strings.HasPrefix(filepath.Clean(src), offlineDir()+string(os.PathSeparator)) {
 			return "", errors.New("bad file")
@@ -444,7 +333,7 @@ func main() {
 		}
 		return filepath.Join(logosDir, name), nil
 	}
-	w.Bind("cgLogoSave", func(label, b64 string) (string, error) {
+	w.bind("cgLogoSave", func(label, b64 string) (string, error) {
 		data, err := base64.StdEncoding.DecodeString(b64)
 		if err != nil {
 			return "", err
@@ -453,7 +342,7 @@ func main() {
 		p, _ := logoFile(name)
 		return filepath.Base(p), os.WriteFile(p, data, 0o644)
 	})
-	w.Bind("cgLogoList", func() []string {
+	w.bind("cgLogoList", func() []string {
 		out := []string{}
 		ents, _ := os.ReadDir(logosDir)
 		for i := len(ents) - 1; i >= 0; i-- {
@@ -463,7 +352,7 @@ func main() {
 		}
 		return out
 	})
-	w.Bind("cgLogoRead", func(name string) (string, error) {
+	w.bind("cgLogoRead", func(name string) (string, error) {
 		p, err := logoFile(name)
 		if err != nil {
 			return "", err
@@ -471,7 +360,7 @@ func main() {
 		b, err := os.ReadFile(p)
 		return base64.StdEncoding.EncodeToString(b), err
 	})
-	w.Bind("cgLogoDelete", func(name string) error {
+	w.bind("cgLogoDelete", func(name string) error {
 		p, err := logoFile(name)
 		if err != nil {
 			return err
@@ -482,7 +371,7 @@ func main() {
 	// Backup downloader for cover images hosted on another server (where the
 	// in-page download is blocked by the browser's cross-site rules).
 	httpc := &http.Client{Timeout: 90 * time.Second}
-	w.Bind("cgHttpGet", func(raw string) (map[string]string, error) {
+	w.bind("cgHttpGet", func(raw string) (map[string]string, error) {
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 			return nil, errors.New("bad link")
@@ -509,12 +398,12 @@ func main() {
 		return map[string]string{"b64": base64.StdEncoding.EncodeToString(data), "type": ct, "final": resp.Request.URL.String()}, nil
 	})
 
-	w.Bind("cgGo", func(where string) {
-		w.Dispatch(func() {
+	w.bind("cgGo", func(where string) {
+		w.dispatch(func() {
 			if where == "offline" {
-				w.Navigate(localURL)
+				w.navigate(localURL)
 			} else {
-				w.Navigate(siteURL)
+				w.navigate(siteURL)
 			}
 		})
 	})
@@ -522,34 +411,22 @@ func main() {
 	icon := "data:image/png;base64," + base64.StdEncoding.EncodeToString(logoPNG)
 	js := strings.ReplaceAll(appJS+"\n"+designerJS, "__ICON__", icon)
 	js = strings.ReplaceAll(js, "__LOCAL__", localURL)
-	w.Init(js)
+	w.init(js)
 
 	if online() {
-		w.Navigate(siteURL)
+		w.navigate(siteURL)
 	} else {
-		w.Navigate(localURL)
+		w.navigate(localURL)
 	}
-	w.Run()
+	w.run()
 }
 
-var ctxFilters = map[edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT]bool{}
-
-// The bundled WebView2 wrapper doesn't expose the request's resource type, so
-// we classify by file extension; anything unknown from an untrusted host is
-// treated like a script (blocked) unless it looks like an image or download.
-func guessContext(raw string) edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_OTHER
-	}
-	p := strings.ToLower(u.Path)
-	switch {
-	case strings.HasSuffix(p, ".jpg"), strings.HasSuffix(p, ".jpeg"), strings.HasSuffix(p, ".png"),
-		strings.HasSuffix(p, ".gif"), strings.HasSuffix(p, ".webp"), strings.HasSuffix(p, ".pdf"),
-		strings.HasSuffix(p, ".svg"), strings.HasSuffix(p, ".ico"):
-		return edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE
-	case strings.HasSuffix(p, ".css"), strings.HasSuffix(p, ".woff"), strings.HasSuffix(p, ".woff2"), strings.HasSuffix(p, ".ttf"):
-		return edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET
-	}
-	return edge.COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT
+// appView is the little bit of the app window each platform has to provide.
+type appView interface {
+	bind(name string, fn any)
+	init(js string)
+	navigate(u string)
+	dispatch(f func())
+	run()
+	destroy()
 }

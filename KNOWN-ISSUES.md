@@ -7,6 +7,9 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Android blocks the APK or Play Protect warns.** Allow *Install unknown apps* for your browser/Files app, then tap **Install anyway**. Needs Android 10 or newer.
 - **The browser extension shows a "developer mode" warning.** That's normal for extensions installed from a zip. Keep it on, or the extension turns off.
 
+- **Mac says "Cover Grabber can't be opened because Apple cannot check it".** The app isn't notarised by Apple (that costs money). **Right-click** the app → **Open** → **Open**. Only needed the first time. Still blocked? Go to *System Settings → Privacy & Security* and click **Open Anyway**.
+- **Linux app won't start ("libwebkit2gtk-4.1" missing).** Install WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0` (Ubuntu/Debian), `sudo dnf install webkit2gtk4.1` (Fedora) or `sudo pacman -S webkit2gtk-4.1` (Arch).
+
 **Using it**
 - **"The Cover Project wants a quick human check".** The site has a security check. Complete it yourself and the app comes straight back. The app never solves it for you.
 - **The first time you open a console it takes a while.** The whole game list is downloaded once and then saved, so it's fast after that.
@@ -23,6 +26,10 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Your printer's own settings can still change it.** If the printer's *Preferences / Properties* has **Borderless**, **Fit to page**, **Zoom** or **Poster** turned on, turn them off. Those happen inside the printer after the app has sent the page.
 - **DVD-size covers don't fit on US Letter paper.** A DVD wrap is 273 mm tall when turned, and Letter is only 279 mm, so the printer's margins cut it. Use **A4** (or bigger) paper, or **Front only**.
 - **DS, 3DS and Switch case sizes are approximate.** Do a test print first. Covers bigger than the paper get their edges cut off. Use **Front only** or bigger paper.
+
+**Mac & Linux**
+- Printing opens an exact-size PDF in Preview / your PDF viewer. Print it at **100% / Actual size** (in Preview: *Scale 100%*, not "Scale to fit"). The alignment test and printer shift are Windows-only for now.
+- The Mac and Linux apps are newer and less tested than Windows. Please report anything odd.
 
 **iPhone**
 - There's no iPhone app. Use the **HTML version** (the cover maker) in **Safari**. Opening it from the Files app preview can stop it from working or saving.

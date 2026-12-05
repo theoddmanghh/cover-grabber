@@ -20,6 +20,8 @@ Get everything from the [Releases](../../releases) page:
 | `Cover-Grabber.apk` | Android 10+ | Open it on your phone and allow "install unknown apps" when asked. Covers save to **Downloads/Game Covers**. |
 | `Cover-Grabber-Extension.zip` | Chrome / Edge | Unzip, open `chrome://extensions` (or `edge://extensions`), turn on **Developer mode**, click **Load unpacked** and pick the folder. Then click the extension's icon. |
 | `Cover-Maker.html` | Any browser | Just the cover maker as one web page (no cover downloading). |
+| `Cover-Grabber-macOS.zip` | macOS 11+ (Apple Silicon & Intel) | Unzip and drag **Cover Grabber** to Applications. The first time, **right-click → Open** (it isn't notarised by Apple). |
+| `Cover-Grabber-Linux.tar.gz` | Linux with WebKitGTK 4.1 | Extract, then run `./install.sh` to add it to your app menu, or run `./cover-grabber` directly. |
 
 > 📋 **[Update log](CHANGELOG.md)** · ⚠ **[Known issues](KNOWN-ISSUES.md)**: please read before reporting a problem.
 
@@ -66,9 +68,20 @@ go mod tidy
 GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui" -o Cover-Grabber.exe .
 ```
 
-GitHub Actions (`.github/workflows/build.yml`) builds the Windows exe, the Android APK, the browser extension and
-the HTML cover maker on every push. To publish a release, open **Actions → Build → Run workflow**, type a version
-such as `v1.0.0` and press **Run workflow**. It builds everything and attaches all four files to the release.
+**Mac / Linux** (needs a C compiler; on Linux also `libgtk-3-dev libwebkit2gtk-4.1-dev`):
+
+```sh
+go mod tidy
+CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o cover-grabber .
+```
+
+The webview library asks pkg-config for `webkit2gtk-4.0`. On newer Linux, add a one-line alias `.pc` file for
+`webkit2gtk-4.1`, as the workflow does.
+
+GitHub Actions (`.github/workflows/build.yml`) builds the Windows exe, the Mac app, the Linux app, the Android APK,
+the browser extension and the HTML cover maker. To publish a release, open **Actions → Build → Run workflow**,
+type a version such as `1.5.0` and press **Run workflow**. Its description (update log + known issues) is written
+from `CHANGELOG.md` and `KNOWN-ISSUES.md`. **Actions → Update release descriptions** refreshes every old release.
 
 ## Project layout
 

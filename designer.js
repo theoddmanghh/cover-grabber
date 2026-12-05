@@ -336,6 +336,10 @@
     }
     var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks);
     if (typeof window.cgPrintPdf === 'function') { await window.cgPrintPdf(title, await b64Of(pdf), wmm >= hmm); return; } // Android
+    if (typeof window.cgOpenPdf === 'function') { // Mac / Linux app: opens in Preview / the PDF viewer
+      await window.cgOpenPdf(title + ' (print)', await b64Of(pdf));
+      toast('Opened the exact-size PDF: print it from there at 100% / Actual size'); return;
+    }
     var url = URL.createObjectURL(pdf), win = null;
     try { win = window.open(url, '_blank'); } catch (e) { }
     if (!win) {
