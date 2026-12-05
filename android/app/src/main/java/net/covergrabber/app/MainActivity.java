@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.print.PrintAttributes;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -254,6 +256,18 @@ public class MainActivity extends Activity {
             }
             case "cgSaveText":
                 return saveToDownloads("", a.getString(0), a.getString(1).getBytes(StandardCharsets.UTF_8));
+            case "cgPrint": {
+                final String title = a.optString(0, "Game cover");
+                final boolean land = a.optBoolean(1, true);
+                runOnUiThread(() -> {
+                    PrintManager pm = (PrintManager) getSystemService(PRINT_SERVICE);
+                    PrintAttributes attrs = new PrintAttributes.Builder()
+                        .setMediaSize(land ? PrintAttributes.MediaSize.ISO_A4.asLandscape() : PrintAttributes.MediaSize.ISO_A4.asPortrait())
+                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS).build();
+                    pm.print(title, web.createPrintDocumentAdapter(title), attrs);
+                });
+                return true;
+            }
             case "cgOpenFolder":
                 runOnUiThread(() -> { try { startActivity(new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS)); } catch (Exception ignored) { } });
                 return true;

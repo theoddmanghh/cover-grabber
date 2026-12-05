@@ -538,7 +538,19 @@
               closePanel(); window.__cgDesigner.cutFrom(URL.createObjectURL(f.blob), g.t);
             } catch (err) { b.textContent = '✂ Cut logos / use in cover maker'; toast('Could not open: ' + err.message); }
           } }),
-          el('button', { class: 'big', text: '⬇ Download', onclick: function () { download(c, g, i, covers.length); } })
+          el('div', { class: 'cbtns' }, [
+            el('button', { class: 'big', text: '⬇ Download', onclick: function () { download(c, g, i, covers.length); } }),
+            el('button', { class: 'big alt', text: '🖨 Print', onclick: async function (e) {
+              var b = e.currentTarget; b.disabled = true; b.textContent = 'Getting it…';
+              try {
+                if (!window.__cgPrint) throw new Error('printing is not available here');
+                var f = await fetchCoverObj(c);
+                if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
+                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t });
+              } catch (err) { toast('Could not print: ' + err.message); }
+              b.disabled = false; b.textContent = '🖨 Print';
+            } })
+          ])
         ]));
       }
       covers.forEach(card);
@@ -1001,6 +1013,7 @@
     '.more{margin:0 auto 20px;background:#2a2636;color:#ffd23f;border:1px solid #3a3548;border-radius:10px;padding:10px 26px}',
     '.empty{grid-column:1/-1;text-align:center;padding:60px 20px;color:#b7b1c6;max-width:640px;margin:0 auto}',
     '.big{background:#ffd23f;color:#1d1a24;border:0;border-radius:10px;padding:10px 18px;font-weight:700}',
+    '.cbtns{display:flex;gap:8px}.cbtns .big{flex:1}.big.alt{background:#2e2940;color:#fff;border:1px solid #4a4360}',
     '.big:hover{background:#ffe066}',
     'footer{margin-top:auto;padding:14px 22px;background:#100e16;color:#8e889e;font-size:12px;border-top:1px solid #241f2e;display:flex;gap:16px;align-items:center;justify-content:space-between}',
     'footer a{color:#ffd23f}',

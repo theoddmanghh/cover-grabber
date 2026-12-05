@@ -25,6 +25,114 @@
     { key: 'disc',    name: 'Disc label (CD/DVD/Blu-ray)', hint: '120 mm round label for the disc itself', w: 120, h: 120, spine: 0, frontOnly: true, disc: true, top: true },
     { key: 'square',  name: 'Square (social post)',  hint: 'For sharing online',                   w: 120, h: 120, spine: 0, frontOnly: true }
   ];
+  /* ---------- printing at real size ----------
+     The cover is laid out in millimetres on a print-only page (A4/Letter, landscape for wide covers),
+     so with Scale = 100% / Actual size it comes out exactly the size of the case insert. */
+  var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
+  var PRINT_CASES = CASES.filter(function (c) { return c.key !== 'square'; });
+  function printLayer() {
+    var box = document.getElementById('cg-print');
+    if (!box) { box = document.createElement('div'); box.id = 'cg-print'; box.setAttribute('data-cg', '1'); }
+    if (box.parentNode !== document.body) document.body.appendChild(box);
+    var st = document.getElementById('cg-print-css');
+    if (!st) { st = document.createElement('style'); st.id = 'cg-print-css'; st.setAttribute('data-cg', '1'); (document.head || document.documentElement).appendChild(st); }
+    return { box: box, css: st };
+  }
+  function printAt(src, wmm, hmm, guide, title) {
+    return new Promise(function (resolve, reject) {
+      var L = printLayer(), land = wmm >= hmm;
+      L.css.textContent =
+        '#cg-print{display:none}' +
+        '@page{size:' + (land ? 'landscape' : 'portrait') + ';margin:0}' +
+        '@media print{' +
+          'html,body{margin:0!important;padding:0!important;background:#fff!important;height:auto!important;min-height:0!important;overflow:visible!important}' +
+          'body>*:not(#cg-print){display:none!important}' +
+          '#cg-print{display:flex!important;position:fixed!important;inset:0!important;align-items:center;justify-content:center;background:#fff;z-index:2147483647}' +
+          '#cg-print img{display:block!important;width:' + wmm + 'mm!important;height:' + hmm + 'mm!important;max-width:none!important;max-height:none!important;object-fit:fill;' +
+            (guide ? 'outline:0.15mm solid #9a9a9a;' : '') + '-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+        '}';
+      var old = L.box.querySelector('img');
+      if (old && old.src.indexOf('blob:') === 0 && old.src !== src) { try { URL.revokeObjectURL(old.src); } catch (e) { } }
+      L.box.innerHTML = '';
+      var img = new Image();
+      img.onload = function () {
+        setTimeout(function () {
+          try {
+            if (typeof window.cgPrint === 'function') window.cgPrint(title || 'Game cover', land); // Android
+            else window.print();
+            resolve();
+          } catch (e) { reject(e); }
+        }, 60);
+      };
+      img.onerror = function () { reject(new Error('the image would not load')); };
+      img.alt = title || 'Game cover';
+      L.box.appendChild(img);
+      img.src = src;
+    });
+  }
+  // Pick the case whose shape is closest to the picture (stops wide covers printing on the wrong size).
+  function caseForImage(ratio, preferKey) {
+    var pref = CASES.find(function (c) { return c.key === preferKey; });
+    if (pref && Math.abs(pref.w / pref.h - ratio) / ratio < 0.07) return pref.key;
+    var best = null, bd = 1e9;
+    PRINT_CASES.forEach(function (c) { if (c.disc) return; var d = Math.abs(c.w / c.h - ratio); if (d < bd) { bd = d; best = c; } });
+    return best ? best.key : (preferKey || 'dvd');
+  }
+  function printDialog(src, opts) {
+    opts = opts || {};
+    var css = document.getElementById('cg-pd-css');
+    if (!css) {
+      css = document.createElement('style'); css.id = 'cg-pd-css'; css.setAttribute('data-cg', '1');
+      css.textContent = '.cg-pd{position:fixed;inset:0;z-index:2147483600;background:rgba(8,6,14,.72);display:flex;align-items:center;justify-content:center;padding:14px;font:14px/1.45 "Segoe UI",system-ui,sans-serif}' +
+        '.cg-pd-box{background:#1b1824;color:#f2f0f7;border:1px solid #3a3450;border-radius:14px;max-width:440px;width:100%;padding:18px;box-shadow:0 20px 60px #0008}' +
+        '.cg-pd h3{margin:0 0 10px;font-size:18px}.cg-pd img.pv{display:block;max-width:100%;max-height:160px;margin:0 auto 12px;border-radius:6px;background:#fff}' +
+        '.cg-pd select{width:100%;padding:9px;border-radius:9px;border:1px solid #4a4360;background:#262236;color:#fff;font-size:14px}' +
+        '.cg-pd .sz{margin:8px 0;color:#ffd23f;font-weight:600}.cg-pd label.ck{display:flex;gap:8px;align-items:center;margin:8px 0}' +
+        '.cg-pd .tip{background:#262236;border-radius:9px;padding:10px;font-size:12.5px;color:#cfc9e0;margin:10px 0}' +
+        '.cg-pd .row{display:flex;gap:10px;justify-content:flex-end;margin-top:12px}' +
+        '.cg-pd button{border:0;border-radius:10px;padding:10px 16px;font-weight:700;font-size:14px;cursor:pointer}' +
+        '.cg-pd .go{background:linear-gradient(90deg,#ffcf1f,#ffb703);color:#1d1a24}.cg-pd .no{background:#2e2940;color:#eee}';
+      (document.head || document.documentElement).appendChild(css);
+    }
+    var wrap = document.createElement('div'); wrap.className = 'cg-pd'; wrap.setAttribute('data-cg', '1');
+    var box = document.createElement('div'); box.className = 'cg-pd-box'; wrap.appendChild(box);
+    box.innerHTML = '<h3>🖨 Print at real size</h3>';
+    var pv = new Image(); pv.className = 'pv'; pv.src = src; box.appendChild(pv);
+    var sel = null, sz = document.createElement('div'); sz.className = 'sz';
+    var cur = { w: opts.wmm, h: opts.hmm, key: opts.caseKey };
+    function show() { sz.textContent = 'Prints at ' + cur.w + ' × ' + cur.h + ' mm (' + (cur.w / 10) + ' × ' + (cur.h / 10) + ' cm)'; }
+    if (!opts.fixed) {
+      var lab = document.createElement('div'); lab.textContent = 'Case size'; lab.style.margin = '0 0 4px'; box.appendChild(lab);
+      sel = document.createElement('select');
+      PRINT_CASES.forEach(function (c) { var o = document.createElement('option'); o.value = c.key; o.textContent = c.name + ' — ' + c.w + '×' + c.h + ' mm'; sel.appendChild(o); });
+      box.appendChild(sel);
+      var pick = function (k) { var c = CASES.find(function (x) { return x.key === k; }) || CASES[0]; sel.value = c.key; cur = { w: c.w, h: c.h, key: c.key }; show(); };
+      pick(opts.caseKey || 'dvd');
+      sel.onchange = function () { pick(sel.value); };
+      pv.onload = function () { if (pv.naturalWidth) pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); };
+    } else show();
+    box.appendChild(sz);
+    var ck = document.createElement('label'); ck.className = 'ck';
+    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Thin cut line around the edge'));
+    box.appendChild(ck);
+    var tip = document.createElement('div'); tip.className = 'tip';
+    tip.innerHTML = 'In the print window set <b>Scale</b> to <b>100%</b> / <b>Actual size</b> (not "Fit to page"), paper <b>A4</b> or <b>Letter</b>. ' +
+      'To check, measure the print: it should be exactly the size above.';
+    box.appendChild(tip);
+    var row = document.createElement('div'); row.className = 'row';
+    var no = document.createElement('button'); no.className = 'no'; no.textContent = 'Cancel';
+    var go = document.createElement('button'); go.className = 'go'; go.textContent = '🖨 Print';
+    row.appendChild(no); row.appendChild(go); box.appendChild(row);
+    function close() { wrap.remove(); }
+    no.onclick = close; wrap.onclick = function (e) { if (e.target === wrap) close(); };
+    go.onclick = function () {
+      close();
+      printAt(src, cur.w, cur.h, cb.checked, opts.title).catch(function (e) { toast('Could not print: ' + e.message); });
+    };
+    document.body.appendChild(wrap);
+  }
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, at: printAt };
+
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)
   //   top   = band across the top of the front (Xbox, PlayStation)
@@ -174,7 +282,8 @@
       el('button', { class: 'dz-btn', title: 'Clear', onclick: function () { if (!D.layers.length || confirm('Remove everything you added?')) { D.layers = []; D.sel = null; draw(); showProps(); } } }, ['🗑', el('span', { class: 'lbl', text: ' Clear' })]),
       el('button', { class: 'dz-btn', text: '↶', title: 'Undo (Ctrl+Z)', onclick: function () { undo(); } }),
       el('button', { class: 'dz-btn', text: '↷', title: 'Redo (Ctrl+Y)', onclick: function () { redo(); } }),
-      el('button', { class: 'dz-btn', title: 'PDF at the exact case size - print at 100% / Actual size', onclick: exportPdf }, ['🖨', el('span', { class: 'lbl', text: ' Print PDF' })]),
+      el('button', { class: 'dz-btn', title: 'Print at the exact case size', onclick: printDesign }, ['🖨', el('span', { class: 'lbl', text: ' Print' })]),
+      el('button', { class: 'dz-btn', title: 'PDF at the exact case size - print at 100% / Actual size', onclick: exportPdf }, ['📄', el('span', { class: 'lbl', text: ' PDF' })]),
       el('button', { class: 'dz-btn gold', title: 'Save PNG', onclick: exportPng }, ['💾', el('span', { class: 'lbl', text: ' Save PNG' })]),
       el('button', { class: 'dz-btn dz-close', text: '✕ Close', onclick: function () { D.root.classList.add('hidden'); } })
     ]);
@@ -1313,6 +1422,18 @@
         document.body.appendChild(a); a.click(); a.remove(); toast('Saved to your Downloads folder');
       }
     }, 'image/png');
+  }
+
+  function printDesign() {
+    draw(true);
+    var c = caseOf(D.caseKey), d = dims();
+    var tmp = document.createElement('canvas'); tmp.width = d.W; tmp.height = d.H;
+    var tx = tmp.getContext('2d'); tx.fillStyle = '#fff'; tx.fillRect(0, 0, d.W, d.H); tx.drawImage(D.canvas, 0, 0);
+    draw();
+    tmp.toBlob(function (blob) {
+      var first = D.layers.find(function (l) { return l.type === 'text' && !l.placeholder && /[a-z0-9]/i.test(l.text); });
+      printDialog(URL.createObjectURL(blob), { fixed: true, wmm: Math.round(d.W / MM * 10) / 10, hmm: Math.round(d.H / MM * 10) / 10, caseKey: c.key, title: (first && first.text) || 'My cover' });
+    }, 'image/jpeg', 0.95);
   }
 
   // Minimal one-page PDF with the cover as a JPEG, page = exact case size (prints at real size).

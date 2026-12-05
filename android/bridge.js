@@ -12,7 +12,7 @@
   };
   ['cgSave', 'cgSaveText', 'cgOpenFolder', 'cgOpenURL', 'cgCachePut', 'cgCacheGet', 'cgHttpGet', 'cgGo',
    'cgOfflineStore', 'cgOfflineIndex', 'cgOfflineRead', 'cgOfflineExport',
-   'cgLogoSave', 'cgLogoList', 'cgLogoRead', 'cgLogoDelete'].forEach(function (name) {
+   'cgLogoSave', 'cgLogoList', 'cgLogoRead', 'cgLogoDelete', 'cgPrint'].forEach(function (name) {
     window[name] = function () {
       var args = Array.prototype.slice.call(arguments), id = seq++;
       return new Promise(function (res, rej) { waiting[id] = [res, rej]; CGNative.call(id, name, JSON.stringify(args)); });
