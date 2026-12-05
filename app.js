@@ -25,6 +25,51 @@
     { key: '3ds',  label: '3DS',      re: /\b(new\s+)?(nintendo\s+)?3ds\b/i,  color: '#e4322b' },
     { key: 'ds',   label: 'DS',       re: /(^|\s)(nintendo\s+)?ds(\s|$)/i,     color: '#a7aab3' }
   ];
+  // Lots more consoles: shown only if The Cover Project has them (the site's own console list
+  // decides). "not" keeps similar names apart (PlayStation vs PlayStation 2, Xbox vs Xbox 360...).
+  var MORE = [
+    { key: 'nes',   label: 'NES',            group: 'Nintendo',    re: /^(nintendo\s*)?(nes|nintendo entertainment system|famicom)$/i, color: '#c0392b' },
+    { key: 'snes',  label: 'SNES',           group: 'Nintendo',    re: /super\s*(nintendo|nes|famicom)|^snes$/i, color: '#7d5ba6' },
+    { key: 'n64',   label: 'N64',            group: 'Nintendo',    re: /nintendo\s*64|^n64$/i, color: '#2e8b57' },
+    { key: 'gc',    label: 'GameCube',       group: 'Nintendo',    re: /game\s*cube/i, color: '#6a5acd' },
+    { key: 'wiiu',  label: 'Wii U',          group: 'Nintendo',    re: /wii\s*-?\s*u\b/i, color: '#1fa3d6' },
+    { key: 'sw',    label: 'Switch',         group: 'Nintendo',    re: /switch/i, not: /switch\s*2|lite/i, color: '#e60012' },
+    { key: 'sw2',   label: 'Switch 2',       group: 'Nintendo',    re: /switch\s*2/i, color: '#ff3b47' },
+    { key: 'gb',    label: 'Game Boy',       group: 'Nintendo',    re: /^(nintendo\s*)?game\s*boy$/i, color: '#8b956d' },
+    { key: 'gbc',   label: 'Game Boy Color', group: 'Nintendo',    re: /game\s*boy\s*colou?r/i, color: '#e3a21a' },
+    { key: 'gba',   label: 'Game Boy Advance', group: 'Nintendo',  re: /game\s*boy\s*advance|^gba$/i, color: '#5b4fbf' },
+    { key: 'vb',    label: 'Virtual Boy',    group: 'Nintendo',    re: /virtual\s*boy/i, color: '#b3001b' },
+    { key: 'ps1',   label: 'PS1',            group: 'PlayStation', re: /^(sony\s*)?(playstation|psx|ps\s*one|psone|ps1)(\s*1)?$/i, color: '#8e9aaf' },
+    { key: 'ps2',   label: 'PS2',            group: 'PlayStation', re: /(playstation|^ps)\s*-?\s*2(?!\d)/i, color: '#1d3fa0' },
+    { key: 'psp',   label: 'PSP',            group: 'PlayStation', re: /playstation\s*portable|^psp$/i, color: '#4a4a55' },
+    { key: 'vita',  label: 'PS Vita',        group: 'PlayStation', re: /vita/i, color: '#1f6fb2' },
+    { key: 'xbox',  label: 'Xbox',           group: 'Xbox',        re: /^(microsoft\s*)?xbox(\s*\(?original\)?|\s*classic)?$/i, color: '#3c7a2a' },
+    { key: 'xsx',   label: 'Xbox Series X|S', group: 'Xbox',       re: /xbox\s*series/i, color: '#107c10' },
+    { key: 'sms',   label: 'Master System',  group: 'Sega',        re: /master\s*system/i, color: '#d0021b' },
+    { key: 'gen',   label: 'Genesis / Mega Drive', group: 'Sega',  re: /genesis|mega\s*drive/i, color: '#1b1b1b' },
+    { key: 'scd',   label: 'Sega CD',        group: 'Sega',        re: /(sega|mega)\s*-?\s*cd/i, color: '#4b4b8f' },
+    { key: 's32x',  label: 'Sega 32X',       group: 'Sega',        re: /32\s*x/i, color: '#a32020' },
+    { key: 'sat',   label: 'Saturn',         group: 'Sega',        re: /saturn/i, color: '#2d3e8c' },
+    { key: 'dc',    label: 'Dreamcast',      group: 'Sega',        re: /dreamcast/i, color: '#f26b22' },
+    { key: 'gg',    label: 'Game Gear',      group: 'Sega',        re: /game\s*gear/i, color: '#333a44' },
+    { key: 'tg16',  label: 'TurboGrafx-16',  group: 'Other',       re: /turbo\s*-?\s*grafx|pc\s*-?\s*engine/i, color: '#e05a00' },
+    { key: 'neo',   label: 'Neo Geo',        group: 'Other',       re: /neo\s*-?\s*geo/i, not: /pocket/i, color: '#c49a00' },
+    { key: 'ngp',   label: 'Neo Geo Pocket', group: 'Other',       re: /neo\s*-?\s*geo\s*pocket/i, color: '#9c7a00' },
+    { key: '3do',   label: '3DO',            group: 'Other',       re: /\b3do\b/i, color: '#b8860b' },
+    { key: 'jag',   label: 'Atari Jaguar',   group: 'Atari',       re: /jaguar/i, color: '#8b0000' },
+    { key: 'a2600', label: 'Atari 2600',     group: 'Atari',       re: /2600/, color: '#a0522d' },
+    { key: 'a5200', label: 'Atari 5200',     group: 'Atari',       re: /5200/, color: '#8b5a2b' },
+    { key: 'a7800', label: 'Atari 7800',     group: 'Atari',       re: /7800/, color: '#704214' },
+    { key: 'lynx',  label: 'Atari Lynx',     group: 'Atari',       re: /lynx/i, color: '#5c4033' },
+    { key: 'cv',    label: 'ColecoVision',   group: 'Other',       re: /coleco/i, color: '#2f4f4f' },
+    { key: 'intv',  label: 'Intellivision',  group: 'Other',       re: /intellivision/i, color: '#7a6a3a' },
+    { key: 'cdi',   label: 'CD-i',           group: 'Other',       re: /\bcd\s*-?\s*i\b/i, color: '#556b2f' },
+    { key: 'pc',    label: 'PC',             group: 'Other',       re: /^(pc|windows|pc\s*games?|computer|ibm\s*pc|dos)$/i, color: '#607080' }
+  ];
+  var GROUPS = ['Nintendo', 'PlayStation', 'Xbox', 'Sega', 'Atari', 'Other'];
+  function allPlats() { return PLATFORMS.concat(state.extra || []); }
+  function platOf(k) { return allPlats().find(function (x) { return x.key === k; }); }
+  function autoColor(s) { var h = 0; for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360; return 'hsl(' + h + ',55%,48%)'; }
   var CACHE_HOURS = 24;
   var OFFLINE_MAX_BYTES = 900 * 1024; // offline copies are squeezed under ~0.9 MB
 
@@ -147,6 +192,27 @@
     return out;
   }
 
+  // Every console The Cover Project lists beyond the main 8: curated names first, then anything else as-is.
+  function matchExtras(links) {
+    var used = {}, out = [];
+    PLATFORMS.forEach(function (p) { if (state.catIds[p.key]) used[state.catIds[p.key]] = 1; });
+    MORE.forEach(function (p) {
+      var hit = links.find(function (l) { return !used[l.id] && p.re.test(l.text) && !(p.not && p.not.test(l.text)); });
+      if (hit) { used[hit.id] = 1; out.push({ key: p.key, label: p.label, color: p.color, group: p.group, id: hit.id }); }
+    });
+    var seen = {};
+    links.forEach(function (l) {
+      if (used[l.id] || seen[l.id]) return; seen[l.id] = 1;
+      var t = clean(l.text);
+      if (t.length < 2 || t.length > 40 || /^\d+$/.test(t) || /^(all|more|recent|new|top|home|search|request|browse|view all)/i.test(t)) return;
+      out.push({ key: 'c' + l.id, label: t, color: autoColor(t), group: 'Other', id: l.id });
+    });
+    return out;
+  }
+  function setExtras(list) {
+    state.extra = (list || []).map(function (p) { state.catIds[p.key] = p.id; return { key: p.key, label: p.label, color: p.color, group: p.group || 'Other', id: p.id }; });
+  }
+
   function matchPlatforms(links) {
     var map = {};
     PLATFORMS.forEach(function (p) {
@@ -163,8 +229,8 @@
   }
 
   /* ---------- UI ---------- */
-  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [] };
-  var APP_VERSION = '1.5.1';
+  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [] };
+  var APP_VERSION = '1.6.0';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -290,12 +356,13 @@
     window.__cgToast = toast;
     window.__cgSaveBlob = saveBlobNative;
 
-    Promise.all([cacheGet('favs'), cacheGet('recent')]).then(function (r) {
+    var extrasReady = cacheGet('extraPlats').then(function (ce) { if (ce && ce.length && !(state.extra && state.extra.length)) setExtras(ce); }, function () { });
+    Promise.all([cacheGet('favs'), cacheGet('recent'), extrasReady]).then(function (r) {
       if (r[0] && typeof r[0] === 'object') state.favs = r[0];
       if (Array.isArray(r[1])) state.recent = r[1];
       buildChips(); render();
     });
-    refreshOfflineIdx().then(function () {
+    refreshOfflineIdx().then(function () { return extrasReady; }).then(function () {
       if (OFFLINE) return selectPlatform('all');
       resolvePlatforms(initialLinks).then(function () { return selectPlatform(state.platform); }).then(function () {
         PLATFORMS.forEach(function (p, i) {
@@ -308,10 +375,24 @@
   function buildChips() {
     ui.chips.innerHTML = '';
     var nf = Object.keys(state.favs).length;
-    [{ key: 'all', label: 'All 8', color: '#ffd23f' }, { key: 'fav', label: '⭐ Favourites' + (nf ? ' ' + nf : ''), color: '#ffb703' }].concat(PLATFORMS).forEach(function (p) {
+    [{ key: 'all', label: 'All', color: '#ffd23f' }, { key: 'fav', label: '⭐ Favourites' + (nf ? ' ' + nf : ''), color: '#ffb703' }].concat(PLATFORMS).forEach(function (p) {
       ui.chips.appendChild(el('button', { class: 'chip' + (state.platform === p.key ? ' on' : ''), 'data-k': p.key, onclick: function () { selectPlatform(p.key); } },
         [el('i', { style: 'background:' + p.color }), p.label]));
     });
+    if (state.extra && state.extra.length) {
+      var cur = state.extra.find(function (p) { return p.key === state.platform; });
+      var sel = el('select', { class: 'chip more' + (cur ? ' on' : ''), title: 'More consoles from The Cover Project', onchange: function () { if (sel.value) selectPlatform(sel.value); } });
+      sel.appendChild(el('option', { value: '', text: cur ? cur.label : '➕ More consoles (' + state.extra.length + ')' }));
+      GROUPS.forEach(function (gname) {
+        var items = state.extra.filter(function (p) { return (p.group || 'Other') === gname; });
+        if (!items.length) return;
+        var og = el('optgroup', { label: gname });
+        items.slice().sort(function (x, y) { return x.label.localeCompare(y.label); }).forEach(function (p) { og.appendChild(el('option', { value: p.key, text: p.label })); });
+        sel.appendChild(og);
+      });
+      sel.value = '';
+      ui.chips.appendChild(sel);
+    }
   }
 
   async function resolvePlatforms(initialLinks) {
@@ -322,15 +403,23 @@
       for (var path of ['/', '/view.php']) {
         try {
           var r = await getDoc(path);
-          var m2 = matchPlatforms(collectCatLinks(r.doc));
+          var links2 = collectCatLinks(r.doc); state._links = (state._links || []).concat(links2);
+          var m2 = matchPlatforms(links2);
           for (var k in m2) if (!map[k]) map[k] = m2[k];
           if (Object.keys(map).length === PLATFORMS.length) break;
         } catch (e) { if (e.verify) return needVerify(); }
       }
     }
-    if (cached) for (var c in cached) if (!map[c]) map[c] = cached[c];
+    if (cached) for (var c in cached) if (!map[c] && PLATFORMS.some(function (p) { return p.key === c; })) map[c] = cached[c];
     state.catIds = map;
     cachePut('catIds', map);
+    // more consoles from the same console list (no extra requests if the page already has it)
+    var allLinks = (initialLinks || []).concat(state._links || []);
+    if (allLinks.length < 20) { try { var r2 = await getDoc('/'); allLinks = allLinks.concat(collectCatLinks(r2.doc)); } catch (e) { } }
+    var ex = matchExtras(allLinks);
+    if (ex.length) { setExtras(ex); cachePut('extraPlats', ex); }
+    else { var ce = await cacheGet('extraPlats'); if (ce && ce.length) setExtras(ce); }
+    buildChips();
     var missing = PLATFORMS.filter(function (p) { return !map[p.key]; }).map(function (p) { return p.label; });
     if (missing.length) toast('Could not find: ' + missing.join(', ') + ' on the site right now.');
   }
@@ -348,8 +437,9 @@
   async function selectPlatform(key) {
     state.platform = key; state.shown = 240;
     ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
+    if (ui.chips.querySelector('.more')) buildChips();
     if (key === 'fav') { render(); return; }
-    var keys = key === 'all' ? PLATFORMS.map(function (p) { return p.key; }) : [key];
+    var keys = key === 'all' ? allPlats().map(function (p) { return p.key; }) : [key];
     for (var k of keys) {
       if (!state.games[k]) {
         try { await loadGames(k); }
@@ -366,7 +456,7 @@
     render();
   }
 
-  function label(k) { var p = PLATFORMS.find(function (x) { return x.key === k; }); return p ? p.label : k; }
+  function label(k) { var p = platOf(k); return p ? p.label : k; }
 
   var loadingP = {};
   function loadGames(k) {
@@ -434,7 +524,7 @@
     if (state.platform === 'fav') {
       for (var fk in state.favs) out.push(state.favs[fk]);
     } else {
-      var keys = state.platform === 'all' ? PLATFORMS.map(function (p) { return p.key; }) : [state.platform];
+      var keys = state.platform === 'all' ? allPlats().map(function (p) { return p.key; }) : [state.platform];
       keys.forEach(function (k) { (state.games[k] || []).forEach(function (g) { out.push(g); }); });
     }
     if (state.onlyOffline) out = out.filter(offlineGame);
@@ -465,7 +555,7 @@
         ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'No favourites match that search.' : 'No favourites yet. Open a game and tap ☆ to keep it here.' })]));
         ui.more.style.display = 'none'; setStatus('0 favourites'); return;
       }
-      var loading = (state.platform === 'all' ? PLATFORMS.some(function (p) { return !state.games[p.key]; }) : !state.games[state.platform]);
+      var loading = (state.platform === 'all' ? allPlats().some(function (p) { return !state.games[p.key]; }) : !state.games[state.platform]);
       var msg = loading ? 'Loading…' : (state.onlyOffline && !Object.keys(state.offlineIdx).length)
         ? 'Nothing saved for offline yet. When you\'re online, every cover you download is also kept here as a small copy (under 1 MB), or use "Save for offline".'
         : 'No games match that search.';
@@ -477,7 +567,7 @@
     setStatus(list.length.toLocaleString() + ' game' + (list.length === 1 ? '' : 's') + (state.query ? ' found' : ''));
     var frag = document.createDocumentFragment();
     list.slice(0, state.shown).forEach(function (g) {
-      var p = PLATFORMS.find(function (x) { return x.key === g.p; });
+      var p = platOf(g.p) || { color: '#888', label: g.p };
       var off = offlineGame(g);
       frag.appendChild(el('button', { class: 'card' + (OFFLINE && !off ? ' dim' : ''), onclick: function () { openGame(g); }, onmouseenter: function () { prefetchGame(g); } }, [
         el('span', { class: 'row' }, [el('span', { class: 'plat', style: 'background:' + p.color, text: p.label }),
@@ -498,7 +588,7 @@
     if (!show) return;
     ui.recent.appendChild(el('span', { class: 'rl', text: '🕘 Recently viewed' }));
     state.recent.forEach(function (g) {
-      var p = PLATFORMS.find(function (x) { return x.key === g.p; }) || { color: '#888', label: g.p };
+      var p = platOf(g.p) || { color: '#888', label: g.p };
       ui.recent.appendChild(el('button', { class: 'rc', title: g.t + ' (' + p.label + ')', onclick: function () { openGame(g); } },
         [el('i', { style: 'background:' + p.color }), g.t]));
     });
@@ -1023,7 +1113,7 @@
     offline: OFFLINE,
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
-    color: function (k) { var p = PLATFORMS.find(function (x) { return x.key === k; }); return p ? p.color : '#888'; },
+    color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
@@ -1113,6 +1203,8 @@
     '.chip{display:flex;align-items:center;gap:8px;background:#221f2c;color:#ddd9e8;border:1px solid #34303f;border-radius:999px;padding:8px 16px;font-weight:600}',
     '.chip i{width:10px;height:10px;border-radius:50%}',
     '.chip.on{background:#ffd23f;color:#1d1a24;border-color:#ffd23f}',
+    'select.chip.more{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 16px) 52%,calc(100% - 11px) 52%;background-size:5px 5px;background-repeat:no-repeat;font:inherit;font-weight:600}',
+    'select.chip.more option,select.chip.more optgroup{background:#221f2c;color:#eee}',
     '.bar{display:flex;align-items:center;gap:14px;padding:4px 24px;min-height:34px}',
     '.status{color:#9d97ad;font-size:13px;flex:1}',
     '.offtoggle{color:#9d97ad;font-size:13px;display:flex;align-items:center;gap:6px;cursor:pointer}',

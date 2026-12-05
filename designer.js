@@ -28,7 +28,8 @@
   /* ---------- printing at real size ----------
      The cover is laid out in millimetres on a print-only page (A4/Letter, landscape for wide covers),
      so with Scale = 100% / Actual size it comes out exactly the size of the case insert. */
-  var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
+  var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', ps2: 'dvd', xbox: 'dvd', wiiu: 'bluray', xone: 'bluray', xsx: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray',
+    '3ds': '3ds', ds: 'ds', sw: 'switch', sw2: 'switch', ps1: 'jewel', sat: 'jewel', dc: 'jewel', scd: 'jewel', '3do': 'jewel', cdi: 'jewel', pc: 'dvd' };
   var PRINT_CASES = CASES.filter(function (c) { return c.key !== 'square'; });
   // Pick the case whose shape is closest to the picture (stops wide covers printing on the wrong size).
   function caseForImage(ratio, preferKey) {

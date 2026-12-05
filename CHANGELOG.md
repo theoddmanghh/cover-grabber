@@ -2,6 +2,14 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.6.0
+**Tons more consoles** 🎮
+- New **➕ More consoles** menu, grouped by maker: NES, SNES, N64, GameCube, Wii U, Switch, Switch 2, Game Boy / Color / Advance, Virtual Boy, PS1, PS2, PSP, PS Vita, original Xbox, Xbox Series X|S, Master System, Genesis / Mega Drive, Sega CD, 32X, Saturn, Dreamcast, Game Gear, TurboGrafx-16, Neo Geo, Neo Geo Pocket, 3DO, Atari 2600 / 5200 / 7800 / Jaguar / Lynx, ColecoVision, Intellivision, CD-i and PC.
+- Everything comes from **The Cover Project only**, no other websites. Any other console the site lists is added automatically under its own name, and consoles the site doesn't have are simply hidden.
+- **All** now searches every console. The 8 main ones load first, then the rest in the background.
+- Printing picks the right case for the new consoles (DVD, Blu-ray, Switch, jewel case…), and still checks the picture's shape.
+- Offline saving, favourites, recent and random all work with the new consoles.
+
 ## 1.5.1
 **Printing goes back to the PDF way that works**
 - 🖨 Print on Windows now makes an **exact-size PDF** by default and opens it in your normal PDF app (Edge, Acrobat…), the method that prints at the true size. The PDF is also kept in `Downloads\Game Covers\Print`.

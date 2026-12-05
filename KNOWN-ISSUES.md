@@ -14,6 +14,9 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **"The Cover Project wants a quick human check".** The site has a security check. Complete it yourself and the app comes straight back. The app never solves it for you.
 - **The first time you open a console it takes a while.** The whole game list is downloaded once and then saved, so it's fast after that.
 - **A cover won't print, copy or open in the cover maker.** Some covers on the site are PDFs, not pictures. Download it and print the PDF at **Actual size / 100%**.
+- **The first time you open "All" it takes longer.** It now loads every console's game list (once a day, then it's saved).
+- **A console from the More menu has odd-shaped covers** (e.g. cartridge boxes or jewel cases). The print window picks the closest case size from the picture's shape. Change the **Case size** if needed.
+- **The cover maker's console looks** (strips and logos) are only for the main consoles. You can still use covers from any console in it.
 - **Offline copies look softer.** Offline copies are squeezed under 1 MB to save space. Go online for full quality.
 - **Automatic logo cutting isn't perfect** on unusual covers. Use ✂ to cut it out yourself.
 - **📋 Copy picture doesn't work** in some Android versions and browsers. Use Download instead.
