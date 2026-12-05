@@ -19,6 +19,8 @@ Read this before reporting a problem. Most of these are expected, and most have 
 **Printing**
 - **Still a little too big or small?** Print the 📏 **Size test** and measure the square. If it isn't 100 mm, set **Printer adjust** to 10000 ÷ what you measured (e.g. 103 mm → 97%). It's remembered.
 - **PDF versions (Android, HTML, extension):** if the print screen has a *Scale* or *Fit to page* option, pick **Actual size / 100%**.
+- **Your printer's own settings can still change it.** If the printer's *Preferences / Properties* has **Borderless**, **Fit to page**, **Zoom** or **Poster** turned on, turn them off. Those happen inside the printer after the app has sent the page.
+- **DVD-size covers don't fit on US Letter paper.** A DVD wrap is 273 mm tall when turned, and Letter is only 279 mm, so the printer's margins cut it. Use **A4** (or bigger) paper, or **Front only**.
 - **DS, 3DS and Switch case sizes are approximate.** Do a test print first. Covers bigger than the paper get their edges cut off. Use **Front only** or bigger paper.
 
 **iPhone**

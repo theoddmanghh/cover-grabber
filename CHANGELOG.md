@@ -2,6 +2,12 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.3.2
+**Printing is centred and no longer cut off**
+- **Windows app:** the cover is now always centred on the sheet and kept inside the area your printer can actually print.
+- It no longer changes your printer's portrait/landscape setting. Some printers ignored that and printed the cover off to one side with the edges cut off. Now the app reads the real page your printer reports and turns the cover itself if that fits better.
+- After printing, the app tells you the paper size it used and whether it turned the cover. That's useful if something still looks off.
+
 ## 1.3.1
 **Printing that is exactly the right size**
 - **Windows app:** 🖨 Print now opens the normal Windows print window and draws the cover straight onto the paper at its exact size in millimetres. There's no browser print preview and no "fit to page" step, so nothing can stretch it.
@@ -10,6 +16,8 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - If the cover is wider than your paper in one direction, the Windows app turns it automatically.
 - The 📏 Size test now prints the same way, so it measures your printer itself.
 - New **Paper** choice (A4 / Letter) for the PDF versions.
+
+*Found later, fixed in 1.3.2:* on some printers the cover printed at the right size but off-centre, with the left and right edges cut off.
 
 ## 1.3.0
 - 🖨 **Print** button on every cover (online and offline) and in the cover maker, picking the right case size automatically.

@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/draw"
 	_ "image/jpeg"
@@ -106,27 +107,6 @@ const (
 
 var errCancelled = errors.New("cancelled")
 
-// setOrientation edits the printer settings so the dialog starts in landscape/portrait.
-func setOrientation(hDevMode uintptr, landscape bool) {
-	if hDevMode == 0 {
-		return
-	}
-	p, _, _ := procGlobalLock.Call(hDevMode)
-	if p == 0 {
-		return
-	}
-	// DEVMODEW: dmFields at 72, dmOrientation at 76
-	fields := (*uint32)(unsafe.Pointer(p + 72))
-	orient := (*int16)(unsafe.Pointer(p + 76))
-	*fields |= dmOrientFlag
-	if landscape {
-		*orient = 2
-	} else {
-		*orient = 1
-	}
-	procGlobalUnlock.Call(hDevMode)
-}
-
 func rotate90(src *image.RGBA) *image.RGBA {
 	b := src.Bounds()
 	dst := image.NewRGBA(image.Rect(0, 0, b.Dy(), b.Dx()))
@@ -157,12 +137,11 @@ func printImageMM(owner uintptr, data []byte, wmm, hmm float64, title string) (s
 	draw.Draw(rgba, rgba.Bounds(), image.White, image.Point{}, draw.Src)
 	draw.Draw(rgba, rgba.Bounds(), src, src.Bounds().Min, draw.Over)
 
-	// 1) get the default printer settings, pre-set the orientation, 2) show the dialog
-	pd := printDlgW{lStructSize: uint32(unsafe.Sizeof(printDlgW{})), hwndOwner: owner, Flags: pdReturnDefault, nCopies: 1}
-	procPrintDlgW.Call(uintptr(unsafe.Pointer(&pd)))
-	setOrientation(pd.hDevMode, wmm >= hmm)
-	pd.Flags = pdReturnDC | pdNoPageNums | pdNoSelection | pdUseDevModeCopy
-	pd.hDC = 0
+	// Show the normal print dialog. We don't touch the printer's own settings (many drivers
+	// ignore edited orientation and print portrait anyway); instead we read the real page
+	// the printer reports afterwards and turn the picture ourselves.
+	pd := printDlgW{lStructSize: uint32(unsafe.Sizeof(printDlgW{})), hwndOwner: owner, nCopies: 1,
+		Flags: pdReturnDC | pdNoPageNums | pdNoSelection | pdUseDevModeCopy}
 	ok, _, _ := procPrintDlgW.Call(uintptr(unsafe.Pointer(&pd)))
 	defer func() {
 		if pd.hDevMode != 0 {
@@ -193,18 +172,11 @@ func printImageMM(owner uintptr, data []byte, wmm, hmm float64, title string) (s
 		return "", errors.New("the printer did not report its page size")
 	}
 
-	tw := int(wmm/25.4*dpiX + 0.5)
-	th := int(hmm/25.4*dpiY + 0.5)
-	// Wrong way round for the paper the user picked? Turn the picture, not the size.
-	if (tw > physW || th > physH) && th <= physW && tw <= physH {
+	p := placeOnPage(wmm, hmm, dpiX, dpiY, physW, physH, offX, offY, printW, printH)
+	x, y, tw, th, rotated, clipped := p.X, p.Y, p.W, p.H, p.Rotated, p.Clipped
+	if rotated {
 		rgba = rotate90(rgba)
-		tw = int(hmm/25.4*dpiX + 0.5)
-		th = int(wmm/25.4*dpiY + 0.5)
 	}
-	// centre on the physical sheet; device coords start at the printable corner
-	x := (physW-tw)/2 - offX
-	y := (physH-th)/2 - offY
-	clipped := x < 0 || y < 0 || x+tw > printW || y+th > printH
 
 	// BGRA top-down DIB
 	b := rgba.Bounds()
@@ -242,8 +214,12 @@ func printImageMM(owner uintptr, data []byte, wmm, hmm float64, title string) (s
 	}
 	procEndPage.Call(hdc)
 	procEndDoc.Call(hdc)
-	if clipped {
-		return "clipped", nil
+	info := fmt.Sprintf("paper %.0f×%.0f mm", float64(physW)/dpiX*25.4, float64(physH)/dpiY*25.4)
+	if rotated {
+		info += ", turned to fit"
 	}
-	return "printed", nil
+	if clipped {
+		return "clipped|" + info, nil
+	}
+	return "printed|" + info, nil
 }

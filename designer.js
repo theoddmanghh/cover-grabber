@@ -187,9 +187,9 @@
     var title = (o.title || 'Game cover').replace(/[<>:"\/\\|?*]/g, '').slice(0, 60);
     if (typeof window.cgPrintImage === 'function') { // Windows app: real print dialog, drawn at exact size
       toast('Opening the print window…');
-      var r = await window.cgPrintImage(await b64Of(j.blob), wmm, hmm, title);
-      if (r === 'clipped') toast('Printed, but it is bigger than the paper so the edges were cut off. Try bigger paper or Front only.');
-      else if (r === 'printed') toast('Sent to the printer ✔  ' + wmm + ' × ' + hmm + ' mm');
+      var r = String(await window.cgPrintImage(await b64Of(j.blob), wmm, hmm, title)), info = r.split('|')[1] || '';
+      if (r.indexOf('clipped') === 0) toast('Printed, but it is bigger than the printable area of the paper (' + info + '), so the edges were cut. Try Front only or bigger paper.');
+      else if (r.indexOf('printed') === 0) toast('Sent to the printer ✔  ' + wmm + ' × ' + hmm + ' mm, centred (' + info + ')');
       return;
     }
     var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks);
