@@ -1090,13 +1090,29 @@
     if (!total) return lr; // the library site is unreachable: just use libretro
     return order.map(function (key) { return byKey[key]; }).sort(function (x, y) { return x.t.localeCompare(y.t); });
   }
-  // one full cover per country/version
-  function pdcCovers(g) {
-    return (g.pdc || []).map(function (v) {
-      var s = v.serial;
-      return { img: PDC_SITE + 'images2/thumbs/' + s + '/' + s + '-F-ALL.jpg', direct: PDC_SITE + 'images2/hires/' + s + '/' + s + '-F-ALL.jpg',
-        url: PDC_SITE + 'images2/hires/' + s + '/' + s + '-F-ALL.jpg', label: v.region + ' · ' + s + ' · Full cover', pdc: true, hideIfMissing: true };
+  // Each version's own page lists its cover scans: images2/(hires|covers)/<serial>/<serial>-F-<lang>.html
+  // (F-ALL = the main cover, F-F/F-G/F-I/F-S/F-P = French/German/Italian/Spanish/Portuguese covers).
+  var PDC_LANG = { ALL: '', F: 'French', G: 'German', I: 'Italian', S: 'Spanish', P: 'Portuguese', D: 'Dutch', E: 'English' };
+  function pdcScans(serial) {
+    return cached('pdcs_' + serial, 30, async function () {
+      var html = await getHtml(PDC_SITE + 'games2/' + serial + '.html');
+      var re = new RegExp('images2/(hires|covers)/' + serial + '/' + serial + '-F-([A-Z0-9]+)\\.html', 'g'), m, out = [], seen = {};
+      while ((m = re.exec(html))) if (!seen[m[2]]) { seen[m[2]] = 1; out.push({ folder: m[1], lang: m[2] }); }
+      out.sort(function (a, b) { return (a.lang === 'ALL' ? 0 : 1) - (b.lang === 'ALL' ? 0 : 1); });
+      return out;
+    }).catch(function (e) { dlog('PDC page FAIL', serial, String(e)); return []; });
+  }
+  async function pdcCovers(g) {
+    var lists = await Promise.all((g.pdc || []).map(function (v) { return pdcScans(v.serial); }));
+    var out = [];
+    (g.pdc || []).forEach(function (v, i) {
+      lists[i].forEach(function (sc) {
+        var s = v.serial, u = PDC_SITE + 'images2/' + sc.folder + '/' + s + '/' + s + '-F-' + sc.lang + '.jpg';
+        out.push({ img: u, direct: u, url: u, pdc: true, hideIfMissing: true,
+          label: v.region + (PDC_LANG[sc.lang] ? ' · ' + PDC_LANG[sc.lang] : sc.lang !== 'ALL' ? ' · ' + sc.lang : '') + ' · ' + s });
+      });
     });
+    return out;
   }
 
   // 4) LaunchBox Games Database: real scanned Box - Front / Back / Spine (and sometimes Box - Full) per country.
@@ -1515,7 +1531,8 @@
         : el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
 
     try {
-      var main = (g.pdc || g.lr) ? { covers: g.pdc ? pdcCovers(g) : lrCovers(g), alt: [] } : await getMainCovers(g.id);
+      var pc = g.pdc ? await pdcCovers(g) : [];
+      var main = (g.pdc || g.lr) ? { covers: pc.length ? pc : lrCovers(g), alt: [] } : await getMainCovers(g.id);
       var covers = main.covers.slice();
       body.innerHTML = '';
       if (!covers.length && !main.alt.length) {
@@ -1544,6 +1561,12 @@
         wrap.appendChild(el('div', { class: 'cover' }, [
           c.img ? (function () {
             var im = thumbImg(c.img, g.t); im.classList.add('zoom'); im.title = 'Click to see it big';
+            if (c.pdc) im.addEventListener('load', function () {
+              var full = im.naturalWidth > im.naturalHeight * 1.2; // a whole wrap is wider than tall
+              c.lr = !full; // front-only scans get the spine and back built when printing
+              var lab = im.closest('.cover') && im.closest('.cover').querySelector('.clabel');
+              if (lab) lab.textContent = c.label + (full ? ' · Full cover' : ' · Front only (full cover built on print)');
+            });
             if (c.hideIfMissing) im.addEventListener('error', function () {
               var cardEl = im.closest('.cover'); if (cardEl) cardEl.remove();
               var i2 = covers.indexOf(c); if (i2 >= 0) covers.splice(i2, 1);
