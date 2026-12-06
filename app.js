@@ -594,9 +594,9 @@
   function lrForget(k) { lrKnown().then(function (m) { delete m[k]; cachePut('srcLr', m); }); }
   async function useLr(k) {
     var show = state.platform === k || state.platform === 'all';
-    if (show) setStatus('Loading the ' + label(k) + ' list from libretro thumbnails…');
+    if (show) setStatus(PDC[k] ? 'Loading the full ' + label(k) + ' library…' : 'Loading the ' + label(k) + ' list from libretro thumbnails…');
     try {
-      var lr = await lrGames(k);
+      var lr = PDC[k] ? await pdcGames(k) : await lrGames(k);
       if (lr.length) { state.games[k] = lr; state.srcLr[k] = true; return true; }
     } catch (e) { if (show) toast('Could not load ' + label(k) + ' from libretro: ' + e.message); }
     return false;
@@ -762,6 +762,7 @@
   }
   async function pvFetch(g) {
     if (g.lr) return lrUrl(g.p, g.lr);
+    if (g.pdc) return PDC_SITE + 'images2/covers/' + g.pdc[0].serial + '.jpg';
     var k = pvKey(g);
     if (k in pvMem && !OFFLINE) return pvMem[k];
     var off = offlineGame(g);
@@ -1028,6 +1029,63 @@
     var tags = (String(name).match(/\(([^)]*)\)/g) || []).map(function (s) { return s.slice(1, -1); }).join(' · ');
     return { img: u, direct: u, label: (tags ? tags + ' · ' : '') + 'Front art · full cover built on print', lr: true };
   }
+  // 5) PlayStation DataCenter (psxdatacenter.com): the full PS2 library for USA, Europe and Japan, with
+  //    300 dpi scans of the whole cover (back · spine · front, 3225 × 2155 px = a DVD wrap) for each version.
+  var PDC_SITE = 'https://psxdatacenter.com/psx2/';
+  var PDC = { ps2: [{ list: 'ulist2.html', region: 'USA' }, { list: 'plist2.html', region: 'Europe' }, { list: 'jlist2.html', region: 'Japan' }] };
+  function pdcPretty(t) {
+    return String(t).toLowerCase().replace(/\s+/g, ' ').trim()
+      .replace(/(^|[\s\-:(.\/&'"])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); })
+      .replace(/\b(Ii|Iii|Iv|Vi|Vii|Viii|Ix|Xi|Xii|Xiii|Xiv|Xv)\b/g, function (r) { return r.toUpperCase(); })
+      .replace(/\b(Of|The|And|A|An|In|On|At|To|For|Vs)\b/g, function (w, x, i) { return i ? w.toLowerCase() : w; })
+      .replace(/ - /g, ': ');
+  }
+  function pdcParse(html, region) {
+    var doc = new DOMParser().parseFromString(html, 'text/html'), out = [];
+    Array.prototype.forEach.call(doc.querySelectorAll('tr'), function (tr) {
+      var serials = [];
+      Array.prototype.forEach.call(tr.children, function (td) { (td.textContent || '').replace(/[A-Z]{4}-\d{5}/g, function (s) { serials.push(s); }); });
+      if (!serials.length) serials = null;
+      if (!serials) return;
+      var title = '';
+      Array.prototype.forEach.call(tr.children, function (td) {
+        var s = (td.textContent || '').replace(/\s+/g, ' ').trim();
+        if (!s || /^INFO$/i.test(s) || /\b[A-Z]{4}-\d{5}\b/.test(s) || /^[\[(]/.test(s)) return;
+        if (s.length > title.length) title = s;
+      });
+      if (title) out.push({ serial: serials[0], title: title, region: region });
+    });
+    return out;
+  }
+  async function pdcGames(k) {
+    var lists = await Promise.all(PDC[k].map(function (L) {
+      return cached('pdc_' + k + '_' + L.region, 14, async function () { return pdcParse(await getHtml(PDC_SITE + L.list), L.region); })
+        .catch(function (e) { dlog('PDC FAIL', L.list, String(e)); return []; });
+    }));
+    var lr = []; try { lr = await lrGames(k); } catch (e) { }
+    var byKey = {}, order = [];
+    lr.forEach(function (g) { var key = looseName(g.lr); byKey[key] = g; order.push(key); });
+    lists.forEach(function (rows) {
+      rows.forEach(function (r) {
+        var key = looseName(r.title); if (!key) return;
+        var g = byKey[key];
+        if (!g) { g = byKey[key] = { id: 'pdc-' + key.replace(/ /g, '-'), t: pdcPretty(r.title), p: k }; order.push(key); }
+        (g.pdc = g.pdc || []).push({ serial: r.serial, region: r.region });
+      });
+    });
+    var total = lists.reduce(function (n, l) { return n + l.length; }, 0);
+    if (!total) return lr; // the library site is unreachable: just use libretro
+    return order.map(function (key) { return byKey[key]; }).sort(function (x, y) { return x.t.localeCompare(y.t); });
+  }
+  // one full cover per country/version
+  function pdcCovers(g) {
+    return (g.pdc || []).map(function (v) {
+      var s = v.serial;
+      return { img: PDC_SITE + 'images2/thumbs/' + s + '/' + s + '-F-ALL.jpg', direct: PDC_SITE + 'images2/hires/' + s + '/' + s + '-F-ALL.jpg',
+        url: PDC_SITE + 'images2/hires/' + s + '/' + s + '-F-ALL.jpg', label: v.region + ' · ' + s + ' · Full cover', pdc: true, hideIfMissing: true };
+    });
+  }
+
   // 4) LaunchBox Games Database: real scanned Box - Front / Back / Spine (and sometimes Box - Full) per country.
   //    Stitched together, they make a real full printable cover for consoles The Cover Project doesn't have.
   var LB_PLAT = { ps2: /Sony Play[Ss]tation 2/, ps1: /Sony Play[Ss]tation(?!\s*(2|3|4|5|Portable|Vita))/, n64: /Nintendo 64/, psp: /Play[Ss]tation Portable/,
@@ -1438,11 +1496,12 @@
 
     foot.append(
       el('button', { class: 'big', text: '🎨 Use this game in the cover maker', onclick: function () { closePanel(); window.__cgDesigner.openWithGame(g); } }),
+      g.pdc ? el('button', { class: 'ghost', text: 'Full covers from PlayStation DataCenter ↗', onclick: function () { openExternal(PDC_SITE + 'games2/' + g.pdc[0].serial + '.html'); } }) :
       g.lr ? el('button', { class: 'ghost', text: 'Box art from libretro thumbnails ↗', onclick: function () { openExternal('https://github.com/libretro-thumbnails/' + LR[g.p]); } })
         : el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
 
     try {
-      var main = g.lr ? { covers: lrCovers(g), alt: [] } : await getMainCovers(g.id);
+      var main = (g.pdc || g.lr) ? { covers: g.pdc ? pdcCovers(g) : lrCovers(g), alt: [] } : await getMainCovers(g.id);
       var covers = main.covers.slice();
       body.innerHTML = '';
       if (!covers.length && !main.alt.length) {
@@ -1463,7 +1522,7 @@
         offBtn.textContent = ok ? '✓ Saved for offline' : 'Could not save';
         offBtn.disabled = false; render();
       } });
-      if (!g.lr) actions.appendChild(offBtn);
+      if (!g.lr && !g.pdc) actions.appendChild(offBtn);
       body.appendChild(actions);
       var wrap = el('div', { class: 'cwrap' });
       body.appendChild(wrap);
@@ -1471,6 +1530,11 @@
         wrap.appendChild(el('div', { class: 'cover' }, [
           c.img ? (function () {
             var im = thumbImg(c.img, g.t); im.classList.add('zoom'); im.title = 'Click to see it big';
+            if (c.hideIfMissing) im.addEventListener('error', function () {
+              var cardEl = im.closest('.cover'); if (cardEl) cardEl.remove();
+              var i2 = covers.indexOf(c); if (i2 >= 0) covers.splice(i2, 1);
+              allBtn.textContent = 'Download all ' + covers.length;
+            });
             im.onclick = function () { lightbox(im.src, fetchCoverObj(c).then(function (f) { return f.ext === 'pdf' ? null : URL.createObjectURL(f.blob); })); };
             return im;
           })() : el('div', { class: 'noimg', text: 'Preview unavailable' }),
@@ -1517,19 +1581,15 @@
       }
       covers.forEach(card);
       allBtn.textContent = 'Download all ' + covers.length;
-      if (g.lr && LB_PLAT[g.p]) {
+      if (g.lr && !g.pdc && LB_PLAT[g.p]) {
         var lbMsg = el('p', { class: 'muted', text: 'Looking for full printable covers (LaunchBox Games Database)…' });
         body.insertBefore(lbMsg, wrap);
         lbFind(g).then(function (hit) {
           var full = lbCovers(hit);
           if (!full.length) { lbMsg.textContent = 'No full scans found for this game, so Print builds the spine and back from the front art.'; return; }
           lbMsg.remove();
-          var oldWrap = wrap; wrap = el('div', { class: 'cwrap' });
-          body.insertBefore(wrap, oldWrap);
-          full.forEach(function (c) { covers.unshift(c); });
-          full.forEach(function (c, i) { card(c, i); });
-          oldWrap.remove();
-          covers.slice(full.length).forEach(function (c, i) { card(c, full.length + i); });
+          var first = wrap.firstChild;
+          full.forEach(function (c) { covers.push(c); card(c, covers.length - 1); wrap.insertBefore(wrap.lastChild, first); });
           allBtn.textContent = 'Download all ' + covers.length;
         });
       }
@@ -1888,7 +1948,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
-    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame, pdcGames: pdcGames },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
