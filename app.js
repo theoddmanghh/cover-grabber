@@ -1028,7 +1028,76 @@
     var tags = (String(name).match(/\(([^)]*)\)/g) || []).map(function (s) { return s.slice(1, -1); }).join(' · ');
     return { img: u, direct: u, label: (tags ? tags + ' · ' : '') + 'Front art · full cover built on print', lr: true };
   }
+  // 4) LaunchBox Games Database: real scanned Box - Front / Back / Spine (and sometimes Box - Full) per country.
+  //    Stitched together, they make a real full printable cover for consoles The Cover Project doesn't have.
+  var LB_PLAT = { ps2: /Sony Play[Ss]tation 2/, ps1: /Sony Play[Ss]tation(?!\s*(2|3|4|5|Portable|Vita))/, n64: /Nintendo 64/, psp: /Play[Ss]tation Portable/,
+    gc: /GameCube/, xbox: /Microsoft Xbox(?!\s*(360|One|Series))/, dc: /Sega Dreamcast/, sat: /Sega Saturn/, snes: /Super Nintendo/, gen: /Sega Genesis/, vita: /Play[Ss]tation Vita/ };
+  var LB = 'https://gamesdb.launchbox-app.com';
+  async function getHtml(url) {
+    try {
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, 15000);
+      var r = await fetch(url, { credentials: 'omit', signal: ctl.signal }); clearTimeout(t);
+      if (r.ok) return await r.text();
+    } catch (e) { }
+    if (!native('cgHttpGet')) throw new Error('could not reach ' + new URL(url).host);
+    return await (await viaNative(url)).blob.text();
+  }
+  var LB_TYPES = /^(.*?) - (Box - Front|Box - Back|Box - Spine|Box - Full)( - Reconstructed)? \(([^)]*)\)/;
+  function lbParse(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html'), out = { title: '', plat: (doc.body && doc.body.textContent) || '', regions: {} };
+    Array.prototype.forEach.call(doc.querySelectorAll('img[alt], a[title], a[data-title]'), function (n) {
+      var alt = n.getAttribute('alt') || n.getAttribute('title') || n.getAttribute('data-title') || '';
+      var m = LB_TYPES.exec(alt.trim()); if (!m) return;
+      var a = n.closest('a'), src = (a && /launchbox-app\.com/.test(a.getAttribute('href') || '') && a.getAttribute('href')) || n.getAttribute('data-src') || n.getAttribute('src') || n.getAttribute('href') || '';
+      if (!/^https?:|^\/\//.test(src)) return;
+      if (src.indexOf('//') === 0) src = 'https:' + src;
+      var type = m[2].replace('Box - ', '').toLowerCase(), reg = m[4] || 'World', R = out.regions[reg] = out.regions[reg] || {};
+      if (!out.title) out.title = m[1];
+      if (!R[type] || (m[3] && type === 'front')) R[type] = src; // a reconstructed front is the cleanest
+    });
+    return out;
+  }
+  function lbFind(g) {
+    var plat = LB_PLAT[g.p]; if (!plat) return Promise.resolve(null);
+    var want = looseName(g.t);
+    return cached('lb_' + g.p + '_' + want, 30, async function () {
+      var html = await getHtml(LB + '/games/results/' + encodeURIComponent(g.t));
+      var ids = [], re = /\/games\/details\/(\d+)/g, m;
+      while ((m = re.exec(html)) && ids.length < 8) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
+      var fallback = null;
+      for (var i = 0; i < ids.length; i++) {
+        var info = lbParse(await getHtml(LB + '/games/details/' + ids[i]));
+        if (!plat.test(info.plat) || !Object.keys(info.regions).length) continue;
+        var hit = { id: ids[i], title: info.title, regions: info.regions };
+        if (looseName(info.title) === want) return hit;
+        if (!fallback) fallback = hit;
+      }
+      return fallback;
+    }).catch(function (e) { dlog('LB FAIL', g.t, String(e)); return null; });
+  }
+  // one real full cover per country that has a front and a back
+  function lbCovers(hit) {
+    if (!hit) return [];
+    var anySpine = null;
+    Object.keys(hit.regions).forEach(function (r) { if (!anySpine && hit.regions[r].spine) anySpine = hit.regions[r].spine; });
+    return Object.keys(hit.regions).map(function (r) {
+      var R = hit.regions[r];
+      if (!R.full && !(R.front && R.back)) return null;
+      var parts = R.full ? { full: R.full } : { front: R.front, back: R.back, spine: R.spine || anySpine };
+      return { img: R.front || R.full, direct: R.front || R.full, lb: parts, label: r + ' · Full cover (real scans)' + (parts.full || R.spine ? '' : ' · spine made by app') };
+    }).filter(Boolean);
+  }
   // every country/version libretro has for this game, like The Cover Project's rows
+  async function lbWrap(c, g) {
+    var urls = {};
+    async function get(u) {
+      try { var r = await tfetch(u, 25000); if (r.ok) return await r.blob(); } catch (e) { }
+      return (await fetchCoverObj({ direct: u, url: u })).blob;
+    }
+    for (var k in c.lb) { if (c.lb[k]) urls[k] = URL.createObjectURL(await get(c.lb[k])); }
+    if (urls.full) return urls.full;
+    return window.__cgPrint.wrapParts(urls, g.p, g.t);
+  }
   function lrCovers(g) { return (g.lrAll || [g.lr]).map(function (n) { return lrCover(g, n); }); }
 
   // 2) Wikipedia + Wikidata: description, year, developer, publisher, genre
@@ -1412,11 +1481,10 @@
             catch (err) { toast('Could not copy: ' + err.message); }
             b.textContent = '📋 Copy picture';
           } }),
-          c.lr ? el('button', { class: 'ghost', text: '🎨 Edit full cover', onclick: async function (e) {
+          (c.lr || c.lb) ? el('button', { class: 'ghost', text: '🎨 Edit full cover', onclick: async function (e) {
             var b = e.currentTarget; b.textContent = 'Building…';
             try {
-              var f = await fetchCoverObj(c);
-              var w = await window.__cgPrint.wrap(URL.createObjectURL(f.blob), g.p, g.t);
+              var w = c.lb ? await lbWrap(c, g) : await window.__cgPrint.wrap(URL.createObjectURL((await fetchCoverObj(c)).blob), g.p, g.t);
               closePanel(); window.__cgDesigner.openWrap(w, g.p, g.t);
             } catch (err) { b.textContent = '🎨 Edit full cover'; toast('Could not open: ' + err.message); }
           } }) : null,
@@ -1434,10 +1502,11 @@
               var b = e.currentTarget; b.disabled = true; b.textContent = 'Getting it…';
               try {
                 if (!window.__cgPrint) throw new Error('printing is not available here');
-                var f = await fetchCoverObj(c);
+                var f = c.lb ? { blob: null, ext: 'jpg' } : await fetchCoverObj(c);
                 if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
-                var src = URL.createObjectURL(f.blob);
-                if (c.lr) { b.textContent = 'Building full cover…'; src = await window.__cgPrint.wrap(src, g.p, g.t); }
+                var src = f.blob ? URL.createObjectURL(f.blob) : null;
+                if (c.lb) { b.textContent = 'Building full cover…'; src = await lbWrap(c, g); }
+                else if (c.lr) { b.textContent = 'Building full cover…'; src = await window.__cgPrint.wrap(src, g.p, g.t); }
                 window.__cgPrint.dialog(src, { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
               } catch (err) { toast('Could not print: ' + err.message); }
               b.disabled = false; b.textContent = '🖨 Print';
@@ -1448,6 +1517,22 @@
       }
       covers.forEach(card);
       allBtn.textContent = 'Download all ' + covers.length;
+      if (g.lr && LB_PLAT[g.p]) {
+        var lbMsg = el('p', { class: 'muted', text: 'Looking for full printable covers (LaunchBox Games Database)…' });
+        body.insertBefore(lbMsg, wrap);
+        lbFind(g).then(function (hit) {
+          var full = lbCovers(hit);
+          if (!full.length) { lbMsg.textContent = 'No full scans found for this game, so Print builds the spine and back from the front art.'; return; }
+          lbMsg.remove();
+          var oldWrap = wrap; wrap = el('div', { class: 'cwrap' });
+          body.insertBefore(wrap, oldWrap);
+          full.forEach(function (c) { covers.unshift(c); });
+          full.forEach(function (c, i) { card(c, i); });
+          oldWrap.remove();
+          covers.slice(full.length).forEach(function (c, i) { card(c, full.length + i); });
+          allBtn.textContent = 'Download all ' + covers.length;
+        });
+      }
       if (main.alt.length) {
         var more = el('p', { class: 'muted', text: 'Loading other covers…' });
         body.appendChild(more);

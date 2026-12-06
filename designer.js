@@ -598,7 +598,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages, wrap: function (s, k, t) { return makeFullWrap(s, k, t); } };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages, wrap: function (s, k, t) { return makeFullWrap(s, k, t); }, wrapParts: function (p, k, t) { return makeWrapFromParts(p, k, t); } };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)
@@ -1839,6 +1839,39 @@
       // front: the real box art
       x.save(); x.beginPath(); x.rect(pw + sp, 0, W - pw - sp, H); x.clip(); cover(pw + sp, 0, W - pw - sp, H); x.restore();
       return new Promise(function (r) { cv.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.93); });
+    });
+  }
+  // Stitch real scans (back · spine · front) into one full cover at the console's real case size.
+  function makeWrapFromParts(p, consoleKey, title) {
+    function load(u) { return u ? loadImg(u).catch(function () { return null; }) : Promise.resolve(null); }
+    return Promise.all([load(p.back), load(p.spine), load(p.front)]).then(function (im) {
+      var back = im[0], spine = im[1], front = im[2];
+      if (!front) throw new Error('could not load the front');
+      var c = caseOf(CONSOLE_CASE[consoleKey] || 'dvd'), k = 11.8;
+      var W = Math.round(c.w * k), H = Math.round(c.h * k), sp = Math.round((c.spine || 14) * k), pw = Math.round((W - sp) / 2);
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var x = cv.getContext('2d'); x.fillStyle = '#111'; x.fillRect(0, 0, W, H);
+      function fill(img, dx, dw) { x.drawImage(img, dx, 0, dw, H); } // scans are already the panel's shape: stretch to fit exactly
+      if (back) fill(back, 0, pw);
+      if (spine) {
+        if (spine.naturalWidth > spine.naturalHeight) { // a sideways spine scan: turn it upright
+          x.save(); x.translate(pw + sp, 0); x.rotate(Math.PI / 2); x.drawImage(spine, 0, 0, H, sp); x.restore();
+        } else fill(spine, pw, sp);
+      }
+      fill(front, pw + sp, W - pw - sp);
+      return new Promise(function (r) { cv.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.93); }).then(function (u) {
+        if (spine && back) return u;
+        // missing spine or back: fill the gaps the same way as front-only covers
+        return makeFullWrap(p.front, consoleKey, title).then(function (gen) {
+          return loadImg(gen).then(function (gi) {
+            var cv2 = document.createElement('canvas'); cv2.width = W; cv2.height = H; var y = cv2.getContext('2d');
+            y.drawImage(gi, 0, 0, W, H);
+            if (back) y.drawImage(back, 0, 0, pw, H);
+            if (spine) y.drawImage(cv, pw, 0, sp, H, pw, 0, sp, H);
+            return new Promise(function (r) { cv2.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.93); });
+          });
+        });
+      });
     });
   }
   // open a full cover in the cover maker as a "whole cover" on that console's case, ready to tweak
