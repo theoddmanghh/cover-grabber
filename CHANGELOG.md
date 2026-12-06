@@ -11,7 +11,9 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - **🏃 World record:** the current world-record time and runner for the game's main category, from **speedrun.com**.
 - **🖨 Print sheet:** tap **＋** next to Print on any cover to collect several, then print them all as one PDF at real size, with thin cut lines. Covers that fit together share a page, and **Fronts only** puts 2 fronts on each page. Printed covers are ticked off in My games.
 - **🎨 Brand-new modern design:**
-  - A **sidebar** with your library (All games, Favourites, My games), the main consoles with game counts, a **Retro** section with **PS2, PS1 and N64**, and every other console (Switch, Switch 2, NES, Sega…) in tidy expandable groups.
+  - A **sidebar** with your library (All games, Favourites, My games) and every console sorted into families, each a compact row of buttons: **PlayStation** (PS1–PS5, PSP, Vita), **Xbox**, **Nintendo** (Switch 2, Switch, Wii U, Wii, GameCube, 3DS, DS), **Retro** (N64, SNES, NES, Game Boys…), **Sega**, **More retro** and **PC & other**.
+  - **🔍 Find a console:** type "ps2", "genesis", "game boy"… to filter instantly, and press Enter to open the first match.
+  - A **colour banner** on every page in that console's colour, with a big title and game count.
   - A slim **top bar** with a big search box.
   - Clean, instant **game cards** with a colour strip for each console (hover any game to see its cover), and a **box-art grid** for your **Favourites** and **My games**, showing the front of each cover like a game library.
   - Smooth animations, and the game window fills most of the screen.

@@ -369,7 +369,7 @@
     ui.style.className = 'slink'; ui.queue.className = 'slink qbtn hidden';
     var side = el('aside', { class: 'side' }, [brand, ui.chips, el('div', { class: 'stools' }, [ui.queue, ui.style]), footer]);
     var main = el('main', { class: 'main' }, [header,
-      el('div', { class: 'vhead' }, [el('div', {}, [ui.viewTitle, ui.status]), el('div', { class: 'vtools' }, [ui.bulk, ui.offToggle])]),
+      (ui.hero = el('div', { class: 'vhead hero' }, [(ui.heroMark = el('div', { class: 'hmark' })), el('div', { class: 'htext' }, [(ui.heroKicker = el('div', { class: 'hkick' })), ui.viewTitle, ui.status]), el('div', { class: 'vtools' }, [ui.bulk, ui.offToggle])])),
       ui.colbar, ui.recent, ui.grid, ui.more]);
     ui.root.append(side, main, ui.panel, ui.toast);
     document.body.appendChild(ui.root);
@@ -414,59 +414,91 @@
     });
   }
 
+  // Consoles grouped into families, each a compact row of buttons; a search box filters them.
+  var FAMILIES = [
+    { name: 'PlayStation', keys: ['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'psp', 'vita'] },
+    { name: 'Xbox', keys: ['xbox', 'x360', 'xone', 'xsx'] },
+    { name: 'Nintendo', keys: ['sw2', 'sw', 'wiiu', 'wii', 'gc', '3ds', 'ds'] },
+    { name: 'Retro', keys: ['n64', 'snes', 'nes', 'gba', 'gbc', 'gb', 'vb'] },
+    { name: 'Sega', keys: ['dc', 'sat', 'gen', 'scd', 's32x', 'sms', 'gg'] },
+    { name: 'More retro', keys: ['a2600', 'a5200', 'a7800', 'jag', 'lynx', 'neo', 'ngp', 'tg16', '3do', 'cv', 'intv', 'cdi'] },
+    { name: 'PC & other', keys: ['pc'] }
+  ];
+  var SHORT = { x360: '360', xone: 'One', xsx: 'Series', sw2: 'Switch 2', gc: 'GameCube', vb: 'Virtual Boy', gb: 'Game Boy', gbc: 'GBC', gba: 'GBA',
+    gen: 'Genesis', sms: 'Master Sys', gg: 'Game Gear', scd: 'Sega CD', s32x: '32X', sat: 'Saturn', dc: 'Dreamcast', a2600: '2600', a5200: '5200', a7800: '7800',
+    jag: 'Jaguar', lynx: 'Lynx', ngp: 'NG Pocket', tg16: 'TG-16', cv: 'Coleco', intv: 'Intellivision', vita: 'Vita' };
+  var ALIASES = { ps1: 'playstation 1 psx psone', ps2: 'playstation 2', ps3: 'playstation 3', ps4: 'playstation 4', ps5: 'playstation 5', psp: 'playstation portable',
+    vita: 'playstation vita', xbox: 'microsoft original', x360: 'xbox 360', xone: 'xbox one', xsx: 'xbox series x s', sw: 'nintendo switch', sw2: 'nintendo switch 2',
+    wiiu: 'nintendo wii u', wii: 'nintendo', gc: 'gamecube ngc', '3ds': 'nintendo 3ds', ds: 'nintendo ds', n64: 'nintendo 64', snes: 'super nintendo',
+    nes: 'nintendo entertainment system famicom', gb: 'gameboy', gbc: 'gameboy color colour', gba: 'gameboy advance', gen: 'mega drive megadrive sega genesis',
+    sms: 'sega master system', gg: 'sega game gear', dc: 'sega dreamcast', sat: 'sega saturn', scd: 'sega cd mega cd', s32x: 'sega 32x', tg16: 'turbografx pc engine',
+    neo: 'neo geo neogeo snk', ngp: 'neo geo pocket', a2600: 'atari 2600', a5200: 'atari 5200', a7800: 'atari 7800', jag: 'atari jaguar', lynx: 'atari lynx', pc: 'windows computer' };
   function buildChips() {
-    var keepScroll = ui.chips.scrollTop;
+    var keepScroll = ui.chips.scrollTop, hadFocus = document.activeElement && document.activeElement.classList.contains('csearch');
     ui.chips.innerHTML = '';
     var nf = Object.keys(state.favs).length, nc = Object.keys(state.col).length;
     function item(p, count) {
-      return el('button', { class: 'chip' + (state.platform === p.key ? ' on' : ''), 'data-k': p.key, title: p.label, onclick: function () { selectPlatform(p.key); } },
-        [p.icon ? el('span', { class: 'ni', text: p.icon }) : el('i', { style: 'background:' + p.color }), el('span', { class: 'nl', text: p.label }), count ? el('span', { class: 'nc', text: count }) : null]);
+      return el('button', { class: 'chip lib' + (state.platform === p.key ? ' on' : ''), 'data-k': p.key, onclick: function () { selectPlatform(p.key); } },
+        [el('span', { class: 'ni', text: p.icon }), el('span', { class: 'nl', text: p.label }), count ? el('span', { class: 'nc', text: count }) : null]);
     }
-    function head(t) { return el('div', { class: 'nh', text: t }); }
-    ui.chips.append(head('Library'),
-      item({ key: 'all', label: 'All games', icon: '🎮' }), item({ key: 'fav', label: 'Favourites', icon: '⭐' }, nf || ''), item({ key: 'col', label: 'My games', icon: '📚' }, nc || ''),
-      head('Consoles'));
-    PLATFORMS.filter(function (p) { return !p.retro; }).forEach(function (p) { ui.chips.appendChild(item(p, state.games[p.key] ? state.games[p.key].length.toLocaleString() : '')); });
-    ui.chips.appendChild(head('Retro'));
-    PLATFORMS.filter(function (p) { return p.retro; }).forEach(function (p) { ui.chips.appendChild(item(p, state.games[p.key] ? state.games[p.key].length.toLocaleString() : '')); });
-    if (state.extra && state.extra.length) {
-      ui.chips.appendChild(head('More consoles'));
-      GROUPS.forEach(function (gname) {
-        var items = state.extra.filter(function (p) { return (p.group || 'Other') === gname; });
-        if (!items.length) return;
-        var open = items.some(function (p) { return p.key === state.platform; }) || !!state['open_' + gname];
-        var det = el('details', { class: 'ngrp' }); if (open) det.open = true;
-        det.addEventListener('toggle', function () { state['open_' + gname] = det.open; });
-        det.appendChild(el('summary', {}, [el('span', { class: 'nl', text: gname }), el('span', { class: 'nc', text: items.length })]));
-        items.slice().sort(function (x, y) { return x.label.localeCompare(y.label); }).forEach(function (p) { det.appendChild(item(p)); });
-        ui.chips.appendChild(det);
+    ui.chips.append(el('div', { class: 'nh', text: 'Library' }),
+      item({ key: 'all', label: 'All games', icon: '🎮' }), item({ key: 'fav', label: 'Favourites', icon: '⭐' }, nf || ''), item({ key: 'col', label: 'My games', icon: '📚' }, nc || ''));
+    var cs = el('input', { class: 'csearch', type: 'search', placeholder: '🔍  Find a console…', value: state.cq || '' });
+    ui.chips.appendChild(el('div', { class: 'nh nhc' }, ['Consoles', cs]));
+    var avail = {};
+    allPlats().forEach(function (p) { avail[p.key] = p; });
+    var placed = {};
+    var fams = FAMILIES.map(function (f) {
+      var keys = f.keys.filter(function (k) { return avail[k]; });
+      if (f.name === 'PC & other') (state.extra || []).forEach(function (p) { if (!FAMILIES.some(function (ff) { return ff.keys.indexOf(p.key) >= 0; })) keys.push(p.key); });
+      return { name: f.name, keys: keys };
+    }).filter(function (f) { return f.keys.length; });
+    fams.forEach(function (f) {
+      var row = el('div', { class: 'crow' });
+      f.keys.forEach(function (k) {
+        var p = avail[k]; placed[k] = 1;
+        var n = state.games[k] ? state.games[k].length.toLocaleString() + ' games' : '';
+        row.appendChild(el('button', { class: 'chip cc' + (state.platform === k ? ' on' : ''), 'data-k': k, 'data-s': norm(p.label + ' ' + (SHORT[k] || '') + ' ' + (ALIASES[k] || '') + ' ' + f.name),
+          title: p.label + (n ? ' · ' + n : ''), style: '--pc:' + p.color, onclick: function () { selectPlatform(k); } }, [el('i'), SHORT[k] || p.label]));
       });
-      // phones: one compact picker instead of the long list
-      var cur = state.extra.find(function (p) { return p.key === state.platform; });
-      var sel = el('select', { class: 'chip more' + (cur ? ' on' : ''), onchange: function () { if (sel.value) selectPlatform(sel.value); } });
-      sel.appendChild(el('option', { value: '', text: cur ? cur.label : '＋ More (' + state.extra.length + ')' }));
-      GROUPS.forEach(function (gname) {
-        var items = state.extra.filter(function (p) { return (p.group || 'Other') === gname; }); if (!items.length) return;
-        var og = el('optgroup', { label: gname });
-        items.forEach(function (p) { og.appendChild(el('option', { value: p.key, text: p.label })); });
-        sel.appendChild(og);
+      ui.chips.appendChild(el('div', { class: 'fam' }, [el('div', { class: 'famh', text: f.name }), row]));
+    });
+    var none = el('div', { class: 'cnone hidden', text: 'No console matches that.' });
+    ui.chips.appendChild(none);
+    function filter() {
+      var q = norm(cs.value); state.cq = cs.value; var any = false;
+      ui.chips.querySelectorAll('.fam').forEach(function (fam) {
+        var vis = 0;
+        fam.querySelectorAll('.cc').forEach(function (b) { var m = !q || q.split(' ').every(function (w) { return b.getAttribute('data-s').indexOf(w) >= 0; }); b.classList.toggle('hidden', !m); if (m) vis++; });
+        fam.classList.toggle('hidden', !vis); if (vis) any = true;
       });
-      sel.value = '';
-      ui.chips.appendChild(sel);
+      none.classList.toggle('hidden', any);
     }
+    cs.addEventListener('input', filter);
+    cs.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { var b = ui.chips.querySelector('.cc:not(.hidden)'); if (b) b.click(); }
+      if (e.key === 'Escape') { cs.value = ''; filter(); }
+    });
+    filter();
+    if (hadFocus) { cs.focus(); cs.setSelectionRange(cs.value.length, cs.value.length); }
     ui.chips.scrollTop = keepScroll;
     updateViewTitle();
   }
-  // update the little counts without rebuilding the list
   function updateNavCounts() {
     if (!ui.chips) return;
-    var set = function (k, v) { var c = ui.chips.querySelector('.chip[data-k="' + k + '"]'); if (!c) return; var n = c.querySelector('.nc'); if (!n && v) { n = el('span', { class: 'nc' }); c.appendChild(n); } if (n) n.textContent = v || ''; };
-    PLATFORMS.forEach(function (p) { set(p.key, state.games[p.key] ? state.games[p.key].length.toLocaleString() : ''); });
+    var set = function (k, v) { var c = ui.chips.querySelector('.chip.lib[data-k="' + k + '"]'); if (!c) return; var n = c.querySelector('.nc'); if (!n && v) { n = el('span', { class: 'nc' }); c.appendChild(n); } if (n) n.textContent = v || ''; };
     set('fav', Object.keys(state.favs).length || ''); set('col', Object.keys(state.col).length || '');
+    ui.chips.querySelectorAll('.cc').forEach(function (b) { var k = b.getAttribute('data-k'), p = platOf(k); if (p && state.games[k]) b.title = p.label + ' · ' + state.games[k].length.toLocaleString() + ' games'; });
   }
   function updateViewTitle() {
     if (!ui.viewTitle) return;
     var k = state.platform, p = platOf(k);
+    if (ui.hero) {
+      var fam = FAMILIES.find(function (f) { return f.keys.indexOf(k) >= 0; });
+      ui.hero.style.setProperty('--hc', p ? p.color : k === 'col' ? '#5ad17a' : 'var(--ac)');
+      ui.heroKicker.textContent = state.query ? 'Search' : p ? (fam ? fam.name : 'Console') : 'Library';
+      ui.heroMark.textContent = state.query ? '⌕' : p ? (SHORT[k] || p.label) : k === 'fav' ? '★' : k === 'col' ? '📚' : '🎮';
+    }
     ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : k === 'all' ? 'All games' : k === 'fav' ? 'Favourites' : k === 'col' ? 'My games' : (p ? p.label : '');
   }
 
@@ -512,8 +544,6 @@
   async function selectPlatform(key) {
     state.platform = key; state.shown = 240;
     ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
-    var ms = ui.chips.querySelector('select.more');
-    if (ms) { var cur = (state.extra || []).find(function (p) { return p.key === key; }); ms.options[0].text = cur ? cur.label : '＋ More (' + state.extra.length + ')'; ms.classList.toggle('on', !!cur); ms.value = ''; }
     updateViewTitle();
     if (key === 'fav' || key === 'col') { render(); return; }
     var keys = key === 'all' ? allPlats().map(function (p) { return p.key; }) : [key];
@@ -1918,7 +1948,7 @@
     '}',
 
     /* ===== v2: modern layout (sidebar + box-art grid); colours still come from the style ===== */
-    '.cg.v2{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:100vh;background:var(--bg)}',
+    '.cg.v2{display:grid;grid-template-columns:262px minmax(0,1fr);min-height:100vh;background:var(--bg)}',
     '.v2 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--bg2);border-right:1px solid var(--bd);overflow:hidden}',
     '.v2 .brand{display:flex;align-items:center;gap:11px;padding:18px 18px 14px}.v2 .brand .logo{width:38px;height:38px;flex:none;border-radius:10px}',
     '.v2 .brand .name{font-size:16px;font-weight:800;color:var(--tx);display:flex;align-items:center;gap:6px}.v2 .brand .tag{font-size:11px;color:var(--mut);margin-top:1px}',
@@ -1933,7 +1963,18 @@
     '.v2 .ngrp summary{list-style:none;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:var(--tx2);font-size:13.5px;font-weight:600;cursor:pointer}',
     '.v2 .ngrp summary::-webkit-details-marker{display:none}.v2 .ngrp summary::before{content:"›";width:16px;text-align:center;color:var(--mut);transition:transform .15s;font-size:16px}',
     '.v2 .ngrp[open] summary::before{transform:rotate(90deg)}.v2 .ngrp summary:hover{background:var(--s1)}.v2 .ngrp .chip{padding-left:36px}',
-    '.v2 .snav select.more{display:none}.v2 .snav>*{flex-shrink:0}',
+    '.v2 .snav>*{flex-shrink:0}',
+    '.v2 .nhc{display:flex;flex-direction:column;gap:8px}.v2 .csearch{width:100%;box-sizing:border-box;background:var(--s1);border:1px solid var(--bd);border-radius:10px;color:var(--tx);padding:8px 10px;font:inherit;font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;outline:none}.v2 .csearch:focus{border-color:var(--ac)}',
+    '.v2 .fam{padding:6px 6px 4px}.v2 .fam.hidden,.v2 .cc.hidden,.v2 .cnone.hidden{display:none}.v2 .famh{font-size:11.5px;font-weight:700;color:var(--mut);margin:0 4px 6px}',
+    '.v2 .crow{display:flex;flex-wrap:wrap;gap:4px}',
+    '.v2 .snav .chip.cc{width:auto;flex:none;display:inline-flex;align-items:center;padding:5px 8px;border:1px solid var(--bd);border-bottom:2px solid var(--pc);border-radius:8px;background:var(--s1);color:var(--tx2);font-size:12px;font-weight:700}',
+    '.v2 .snav .chip.cc i{display:none}.v2 .snav .chip.cc:hover{border-color:var(--pc);color:var(--tx)}',
+    '.v2 .snav .chip.cc.on,.v2 .snav .chip.cc.on:hover{background:var(--pc);border-color:var(--pc);color:#fff;box-shadow:none;text-shadow:0 1px 2px #0007}.v2 .snav .chip.cc.on i{background:#fff}',
+    '.v2 .cnone{font-size:12px;color:var(--mut);padding:8px 10px}',
+    '.v2 .hero{position:relative;overflow:hidden;margin:20px 28px 16px;padding:26px 28px;border-radius:20px;align-items:flex-end;border:1px solid color-mix(in srgb,var(--hc) 35%,var(--bd));background:radial-gradient(120% 140% at 0% 0%,color-mix(in srgb,var(--hc) 38%,transparent),transparent 60%),linear-gradient(135deg,color-mix(in srgb,var(--hc) 18%,var(--s1)),var(--s1))}',
+    '.v2 .hero .vtitle{font-size:34px;letter-spacing:-.03em}.v2 .hkick{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:color-mix(in srgb,var(--hc) 70%,var(--tx))}',
+    '.v2 .hmark{position:absolute;right:20px;top:50%;transform:translateY(-50%);font-size:110px;font-weight:900;letter-spacing:-.05em;line-height:1;color:var(--hc);opacity:.13;white-space:nowrap;pointer-events:none}',
+    '.v2 .htext,.v2 .hero .vtools{position:relative}',
     '.v2 .stools{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-top:1px solid var(--bd)}',
     '.v2 .slink{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--tx2);font-size:13px;font-weight:600;text-align:left;cursor:pointer;text-decoration:none}.v2 .slink:hover{background:var(--s1);color:var(--tx)}',
     '.v2 .slink.hidden{display:none}.v2 .qbtn{color:var(--ac)}',
@@ -1970,7 +2011,8 @@
       '.v2 .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--bd);overflow:visible}' +
       '.v2 .brand{padding:10px 12px 6px}.v2 .brand .tag{display:none}.v2 .brand .logo{width:30px;height:30px}' +
       '.v2 .snav{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:4px 10px 8px;gap:6px;scrollbar-width:none;flex:none}.v2 .snav::-webkit-scrollbar{display:none}' +
-      '.v2 .nh,.v2 .ngrp,.v2 .stools,.v2 .sfoot{display:none}' +
+      '.v2 .nh,.v2 .famh,.v2 .stools,.v2 .sfoot{display:none}.v2 .fam,.v2 .crow{display:contents}' +
+      '.v2 .hero{margin:10px 10px 8px;padding:16px}.v2 .hero .vtitle{font-size:22px}.v2 .hmark{font-size:60px}' +
       '.v2 .snav .chip{width:auto;flex:none;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid var(--bd);border-radius:999px;font-size:12.5px;background:var(--s1)}.v2 .snav .chip .nl{flex:none}' +
       '.v2 .snav .chip.on{box-shadow:none;background:var(--ac);color:var(--onac);border-color:var(--ac)}.v2 .snav .chip .nc{display:none}' +
       '.v2 .snav select.more{display:block;flex:none}' +
