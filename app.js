@@ -23,14 +23,16 @@
     { key: 'ps4',  label: 'PS4',      re: /(playstation|ps)\s*-?\s*4(?!\d)/i,  color: '#2a6fdb' },
     { key: 'ps5',  label: 'PS5',      re: /(playstation|ps)\s*-?\s*5(?!\d)/i,  color: '#c9d3e6' },
     { key: '3ds',  label: '3DS',      re: /\b(new\s+)?(nintendo\s+)?3ds\b/i,  color: '#e4322b' },
-    { key: 'ds',   label: 'DS',       re: /(^|\s)(nintendo\s+)?ds(\s|$)/i,     color: '#a7aab3' }
+    { key: 'ds',   label: 'DS',       re: /(^|\s)(nintendo\s+)?ds(\s|$)/i,     color: '#a7aab3' },
+    { key: 'ps2',  label: 'PS2',      re: /(playstation|^ps)\s*-?\s*2(?!\d)/i, color: '#1d3fa0', retro: true },
+    { key: 'ps1',  label: 'PS1',      re: /^(sony\s*)?(playstation|psx|ps\s*one|psone|ps1)(\s*1)?$/i, color: '#8e9aaf', retro: true },
+    { key: 'n64',  label: 'N64',      re: /nintendo\s*64|^n64$/i, color: '#2e8b57', retro: true }
   ];
   // Lots more consoles: shown only if The Cover Project has them (the site's own console list
   // decides). "not" keeps similar names apart (PlayStation vs PlayStation 2, Xbox vs Xbox 360...).
   var MORE = [
     { key: 'nes',   label: 'NES',            group: 'Nintendo',    re: /^(nintendo\s*)?(nes|nintendo entertainment system|famicom)$/i, color: '#c0392b' },
     { key: 'snes',  label: 'SNES',           group: 'Nintendo',    re: /super\s*(nintendo|nes|famicom)|^snes$/i, color: '#7d5ba6' },
-    { key: 'n64',   label: 'N64',            group: 'Nintendo',    re: /nintendo\s*64|^n64$/i, color: '#2e8b57' },
     { key: 'gc',    label: 'GameCube',       group: 'Nintendo',    re: /game\s*cube/i, color: '#6a5acd' },
     { key: 'wiiu',  label: 'Wii U',          group: 'Nintendo',    re: /wii\s*-?\s*u\b/i, color: '#1fa3d6' },
     { key: 'sw',    label: 'Switch',         group: 'Nintendo',    re: /switch/i, not: /switch\s*2|lite/i, color: '#e60012' },
@@ -39,8 +41,6 @@
     { key: 'gbc',   label: 'Game Boy Color', group: 'Nintendo',    re: /game\s*boy\s*colou?r/i, color: '#e3a21a' },
     { key: 'gba',   label: 'Game Boy Advance', group: 'Nintendo',  re: /game\s*boy\s*advance|^gba$/i, color: '#5b4fbf' },
     { key: 'vb',    label: 'Virtual Boy',    group: 'Nintendo',    re: /virtual\s*boy/i, color: '#b3001b' },
-    { key: 'ps1',   label: 'PS1',            group: 'PlayStation', re: /^(sony\s*)?(playstation|psx|ps\s*one|psone|ps1)(\s*1)?$/i, color: '#8e9aaf' },
-    { key: 'ps2',   label: 'PS2',            group: 'PlayStation', re: /(playstation|^ps)\s*-?\s*2(?!\d)/i, color: '#1d3fa0' },
     { key: 'psp',   label: 'PSP',            group: 'PlayStation', re: /playstation\s*portable|^psp$/i, color: '#4a4a55' },
     { key: 'vita',  label: 'PS Vita',        group: 'PlayStation', re: /vita/i, color: '#1f6fb2' },
     { key: 'xbox',  label: 'Xbox',           group: 'Xbox',        re: /^(microsoft\s*)?xbox(\s*\(?original\)?|\s*classic)?$/i, color: '#3c7a2a' },
@@ -243,7 +243,7 @@
     return out;
   }
   function setExtras(list) {
-    state.extra = (list || []).map(function (p) { state.catIds[p.key] = p.id; return { key: p.key, label: p.label, color: p.color, group: p.group || 'Other', id: p.id }; });
+    state.extra = (list || []).filter(function (p) { return !PLATFORMS.some(function (m) { return m.key === p.key; }); }).map(function (p) { state.catIds[p.key] = p.id; return { key: p.key, label: p.label, color: p.color, group: p.group || 'Other', id: p.id }; });
   }
 
   function matchPlatforms(links) {
@@ -426,7 +426,9 @@
     ui.chips.append(head('Library'),
       item({ key: 'all', label: 'All games', icon: '🎮' }), item({ key: 'fav', label: 'Favourites', icon: '⭐' }, nf || ''), item({ key: 'col', label: 'My games', icon: '📚' }, nc || ''),
       head('Consoles'));
-    PLATFORMS.forEach(function (p) { ui.chips.appendChild(item(p, state.games[p.key] ? state.games[p.key].length.toLocaleString() : '')); });
+    PLATFORMS.filter(function (p) { return !p.retro; }).forEach(function (p) { ui.chips.appendChild(item(p, state.games[p.key] ? state.games[p.key].length.toLocaleString() : '')); });
+    ui.chips.appendChild(head('Retro'));
+    PLATFORMS.filter(function (p) { return p.retro; }).forEach(function (p) { ui.chips.appendChild(item(p, state.games[p.key] ? state.games[p.key].length.toLocaleString() : '')); });
     if (state.extra && state.extra.length) {
       ui.chips.appendChild(head('More consoles'));
       GROUPS.forEach(function (gname) {
