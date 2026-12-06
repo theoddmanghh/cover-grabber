@@ -598,7 +598,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages, wrap: function (s, k, t) { return makeFullWrap(s, k, t); } };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)
@@ -1804,6 +1804,52 @@
   }
 
   /* ---------- logo cutter ---------- */
+  // Build a full printable wrap (back · spine · front) at the console's real case size from front-only art.
+  function makeFullWrap(src, consoleKey, title) {
+    return loadImg(src).then(function (img) {
+      var c = caseOf(CONSOLE_CASE[consoleKey] || 'dvd'), k = 11.8; // ~300 dpi
+      var W = Math.round(c.w * k), H = Math.round(c.h * k), sp = Math.round((c.spine || 14) * k), pw = Math.round((W - sp) / 2);
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var x = cv.getContext('2d');
+      function cover(dx, dy, dw, dh) { var s = Math.max(dw / img.naturalWidth, dh / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s; x.drawImage(img, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h); }
+      // back: the front art, blurred and darkened, with the title
+      x.save(); x.beginPath(); x.rect(0, 0, pw, H); x.clip();
+      try { x.filter = 'blur(' + Math.round(W / 90) + 'px) saturate(1.2) brightness(.5)'; } catch (e) { }
+      cover(-pw * 0.1, -H * 0.1, pw * 1.2, H * 1.2);
+      x.filter = 'none'; x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, 0, pw, H);
+      x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'top';
+      var fs = Math.round(pw / 12); x.font = '800 ' + fs + 'px "Segoe UI",Arial,sans-serif';
+      var words = String(title || '').split(/\s+/), lines = [], line = '';
+      words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (x.measureText(t).width > pw * 0.8 && line) { lines.push(line); line = w; } else line = t; });
+      if (line) lines.push(line);
+      lines.slice(0, 4).forEach(function (l, i) { x.fillText(l, pw / 2, H * 0.12 + i * fs * 1.2); });
+      x.restore();
+      // spine: dark, with the console's colour band, console name and title
+      var p = (window.__cgLib && window.__cgLib.color) ? window.__cgLib.color(consoleKey) : '#444';
+      x.fillStyle = '#121214'; x.fillRect(pw, 0, sp, H);
+      x.fillStyle = p; x.fillRect(pw, 0, sp, Math.round(H * 0.12));
+      x.save(); x.translate(pw + sp / 2, H * 0.06); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.font = '800 ' + Math.round(sp * 0.42) + 'px "Segoe UI",Arial,sans-serif';
+      var cname = (CONSOLE_NAMES[consoleKey] || '').toUpperCase(); x.rotate(Math.PI / 2); x.fillText(cname, 0, 0); x.restore();
+      x.save(); x.translate(pw + sp / 2, H * 0.14); x.rotate(Math.PI / 2); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle';
+      var ts = Math.round(sp * 0.5); x.font = '700 ' + ts + 'px "Segoe UI",Arial,sans-serif';
+      var t = String(title || ''); while (x.measureText(t).width > H * 0.82 && t.length > 4) t = t.slice(0, -2);
+      if (t !== String(title || '')) t = t.replace(/\s*\S?$/, '') + '…';
+      x.fillText(t, 0, 0); x.restore();
+      // front: the real box art
+      x.save(); x.beginPath(); x.rect(pw + sp, 0, W - pw - sp, H); x.clip(); cover(pw + sp, 0, W - pw - sp, H); x.restore();
+      return new Promise(function (r) { cv.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.93); });
+    });
+  }
+  // open a full cover in the cover maker as a "whole cover" on that console's case, ready to tweak
+  function openWrap(src, consoleKey, title) {
+    open(); D.root.classList.remove('hidden');
+    var ck = CONSOLE_CASE[consoleKey] || 'dvd';
+    if (D.caseKey !== ck) { D.caseKey = ck; renderCases(); resizeCanvas(); }
+    D.autoConsole = consoleKey;
+    loadImg(src).then(function (img) { addFitted(img, 'whole'); toast('Full cover added. Tweak the spine and back, then print or save.'); })
+      .catch(function () { toast('Could not open that picture'); });
+  }
   function cutFrom(url, name) {
     open();
     D.root.classList.remove('hidden');
@@ -2129,5 +2175,5 @@
     open(); D.root.classList.remove('hidden');
     setTimeout(function () { D.libSearch.value = g.t; libSearch(); openGamePieces(g); D.pieces.scrollIntoView({ block: 'nearest' }); }, 50);
   }
-  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, autoCaseFor: autoCaseFor, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
+  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, openWrap: openWrap, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, autoCaseFor: autoCaseFor, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
 })();

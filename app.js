@@ -1009,17 +1009,27 @@
   }
   async function lrGames(k) {
     var names = await lrNames(k); if (!names || !names.length) return [];
-    var best = {};
+    var best = {}, all = {};
     names.forEach(function (n) {
       if (/\((Beta|Proto|Demo|Sample|Kiosk|Program|Pirate|Unl|Aftermarket)/i.test(n)) return;
       var key = looseName(n); if (!key) return;
+      (all[key] = all[key] || []).push(n);
       var cur = best[key];
       if (!cur || lrRank(n) < lrRank(cur) || (lrRank(n) === lrRank(cur) && n.length < cur.length)) best[key] = n;
     });
-    return Object.keys(best).map(function (key) { return { id: 'lr-' + key.replace(/ /g, '-'), t: lrPretty(best[key]), p: k, lr: best[key] }; })
+    return Object.keys(best).map(function (key) {
+      var vs = all[key].sort(function (a, b) { return lrRank(a) - lrRank(b) || a.length - b.length; });
+      return { id: 'lr-' + key.replace(/ /g, '-'), t: lrPretty(best[key]), p: k, lr: best[key], lrAll: vs.length > 1 ? vs : undefined };
+    })
       .sort(function (x, y) { return x.t.localeCompare(y.t); });
   }
-  function lrCover(g) { var u = lrUrl(g.p, g.lr); return { img: u, direct: u, label: 'Front box art (libretro)', lr: true }; }
+  function lrCover(g, name) {
+    name = name || g.lr; var u = lrUrl(g.p, name);
+    var tags = (String(name).match(/\(([^)]*)\)/g) || []).map(function (s) { return s.slice(1, -1); }).join(' · ');
+    return { img: u, direct: u, label: (tags ? tags + ' · ' : '') + 'Front art · full cover built on print', lr: true };
+  }
+  // every country/version libretro has for this game, like The Cover Project's rows
+  function lrCovers(g) { return (g.lrAll || [g.lr]).map(function (n) { return lrCover(g, n); }); }
 
   // 2) Wikipedia + Wikidata: description, year, developer, publisher, genre
   async function wikiFor(g) {
@@ -1363,7 +1373,7 @@
         : el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
 
     try {
-      var main = g.lr ? { covers: [lrCover(g)], alt: [] } : await getMainCovers(g.id);
+      var main = g.lr ? { covers: lrCovers(g), alt: [] } : await getMainCovers(g.id);
       var covers = main.covers.slice();
       body.innerHTML = '';
       if (!covers.length && !main.alt.length) {
@@ -1402,6 +1412,14 @@
             catch (err) { toast('Could not copy: ' + err.message); }
             b.textContent = '📋 Copy picture';
           } }),
+          c.lr ? el('button', { class: 'ghost', text: '🎨 Edit full cover', onclick: async function (e) {
+            var b = e.currentTarget; b.textContent = 'Building…';
+            try {
+              var f = await fetchCoverObj(c);
+              var w = await window.__cgPrint.wrap(URL.createObjectURL(f.blob), g.p, g.t);
+              closePanel(); window.__cgDesigner.openWrap(w, g.p, g.t);
+            } catch (err) { b.textContent = '🎨 Edit full cover'; toast('Could not open: ' + err.message); }
+          } }) : null,
           el('button', { class: 'ghost', text: '✂ Cut logos / use in cover maker', onclick: async function (e) {
             var b = e.currentTarget; b.textContent = 'Opening…';
             try {
@@ -1418,7 +1436,9 @@
                 if (!window.__cgPrint) throw new Error('printing is not available here');
                 var f = await fetchCoverObj(c);
                 if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
-                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, srcIsFront: !!c.lr, onPrinted: function () { markPrinted(g); } });
+                var src = URL.createObjectURL(f.blob);
+                if (c.lr) { b.textContent = 'Building full cover…'; src = await window.__cgPrint.wrap(src, g.p, g.t); }
+                window.__cgPrint.dialog(src, { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
               } catch (err) { toast('Could not print: ' + err.message); }
               b.disabled = false; b.textContent = '🖨 Print';
             } }),
@@ -1783,7 +1803,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
-    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
@@ -1926,7 +1946,7 @@
     '.chip:not(.on):hover{background:var(--o2a2636,#2a2636)}.card{border-radius:14px}.card:hover{box-shadow:0 12px 28px #0007}',
     '.big:hover{filter:brightness(1.07)}.big:active,.ghost:active,.chip:active{transform:scale(.97)}.x:hover{color:var(--tx)}',
     '.panel{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:cgfade .16s ease-out}.panel.panel{padding:3vh 3vw}.panel .box{border-radius:20px;animation:cgpop .2s cubic-bezier(.2,.9,.3,1.2);width:100%;max-width:1900px;height:100%;max-height:100%}',
-    '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.panel .cover img{width:100%;max-height:56vh;object-fit:contain;background:var(--bg3)}',
+    '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}.panel .cover img{width:100%;height:220px;max-height:none;object-fit:contain;background:var(--bg3)}',
     '.panel .cover:only-child{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-auto-rows:min-content;column-gap:18px;row-gap:10px;align-items:start}',
     '.panel .cover:only-child>:first-child{grid-row:1/span 8}.panel .cover:only-child>img{max-height:calc(100vh - 290px);height:auto}.gnote{min-height:calc(100% - 30px)}.gpane:has(.gnote){display:flex;flex-direction:column}.gpane .gnote{flex:1}',
     '.cover{border-radius:14px}.cover:hover{border-color:var(--o3a3548,#3a3548);box-shadow:0 10px 24px #0005}.cover img{border-radius:8px}',

@@ -11,7 +11,7 @@ Made with **[Claude](https://claude.ai)**.
 > Game artwork, logos and trademarks belong to their respective owners.
 > Please [support The Cover Project](https://www.thecoverproject.net).
 >
-> Game info also comes from these free community projects: descriptions from **[Wikipedia](https://www.wikipedia.org)** (CC BY-SA) and **[Wikidata](https://www.wikidata.org)** (CC0), screenshots and box art from the **[libretro thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)** project (RetroArch community), which is also where the game lists and front covers come from for consoles The Cover Project doesn't have (like PS2), and world records from **[speedrun.com](https://www.speedrun.com)**. Thanks to all of them.
+> Game info also comes from these free community projects: descriptions from **[Wikipedia](https://www.wikipedia.org)** (CC BY-SA) and **[Wikidata](https://www.wikidata.org)** (CC0), screenshots and box art from the **[libretro thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)** project (RetroArch community), which is also where the game lists and front covers come from for consoles The Cover Project doesn't have (like PS2). For those, the app builds the spine and back itself so they still print as a full cover, and world records from **[speedrun.com](https://www.speedrun.com)**. Thanks to all of them.
 
 ## Download
 
