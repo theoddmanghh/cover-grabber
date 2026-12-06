@@ -502,7 +502,6 @@
     ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : k === 'all' ? 'All games' : k === 'fav' ? 'Favourites' : k === 'col' ? 'My games' : (p ? p.label : '');
   }
 
-  var KNOWN_CATS = { ps2: '6' }; // The Cover Project's PlayStation 2 section is view.php?cat_id=6
   async function resolvePlatforms(initialLinks) {
     var cached = await cacheGet('catIds');
     var map = matchPlatforms(initialLinks || []);
@@ -521,7 +520,7 @@
       }
     }
     if (cached) for (var c in cached) if (!map[c] && PLATFORMS.some(function (p) { return p.key === c; })) map[c] = cached[c];
-    for (var kc in KNOWN_CATS) if (!map[kc]) map[kc] = KNOWN_CATS[kc]; // known category numbers when the menu doesn't show them
+    for (var kc in PDC) delete map[kc]; // these consoles come from their own full library, never a guessed category
     state.catIds = map;
     cachePut('catIds', map);
     // more consoles from the same console list (no extra requests if the page already has it)
@@ -575,6 +574,10 @@
     return loadingP[k];
   }
   async function loadGames2(k) {
+    if (!OFFLINE && PDC[k]) { // PS2: the whole library with full cover scans, sorted by the site's own PS2 lists
+      if (!(await useLr(k))) await loadGames3(k);
+      return;
+    }
     if (!OFFLINE && LR[k]) {
       var known = (await lrKnown())[k];
       if (known) { // The Cover Project had nothing for this console last time: go straight to libretro
@@ -595,7 +598,7 @@
     if (!lrKnownP) lrKnownP = cacheGet('srcLr').then(function (v) {
       v = v && typeof v === 'object' ? v : {};
       // older versions wrongly remembered PS2 as "not on The Cover Project": forget that once
-      if (!v._ps2fix) { delete v.ps2; v._ps2fix = 1; cachePut('srcLr', v); }
+      if (!v._ps2fix2) { delete v.ps2; v._ps2fix2 = 1; cachePut('srcLr', v); cachePut('games_ps2', {}); }
       return v;
     }, function () { return {}; });
     return lrKnownP;
