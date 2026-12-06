@@ -1003,7 +1003,8 @@
   var REGION_PREF = [/\(USA/i, /\(Europe/i, /\(World/i, /\(UK/i, /\(Australia/i, /\(Japan/i];
   async function lrFind(g) {
     var names = await lrNames(g.p); if (!names || !names.length) return null;
-    var want = looseName(g.t), hits = names.filter(function (n) { return looseName(n) === want; });
+    var want = looseName(g.t), hits = g.lr ? [g.lr] : names.filter(function (n) { return looseName(n) === want; });
+    if (!hits.length && typeof pdcKey === 'function') { var wk = pdcKey(g.t); hits = names.filter(function (n) { return pdcKey(n) === wk; }); }
     if (!hits.length) return null;
     hits = hits.filter(function (n) { return !/\((Beta|Proto|Demo|Sample|Kiosk)/i.test(n); }).concat(hits);
     hits.sort(function (a, b) {
