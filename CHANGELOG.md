@@ -11,6 +11,7 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - New **⤢ Fill whole / front / back / spine** buttons for any picture. Move or resize a picture by hand and it stays exactly where you put it.
 - Fixed pictures getting squashed when changing case.
 - **Each case now shows which consoles use it**, with coloured console tags (e.g. *DVD case: Wii, Xbox 360, GameCube, PS2, Xbox*). They show in the cover maker and in the print window, and you can search cases by console name.
+- **Automatic case for the console, never locked.** Using a game's whole cover, front, back or spine switches to that console's real case (Wii → DVD, PS4 → Blu-ray, 3DS → 3DS case…), with a one-click **↩ undo**. Pick a different case yourself (e.g. a Wii cover in a Blu-ray case) and it stays that way until you use a cover from another console. Using just a logo never changes the case.
 - New **Wii U case** size (Wii U boxes are taller than Blu-ray ones). Wii U covers now print and design at the right size.
 
 ## 1.7.0

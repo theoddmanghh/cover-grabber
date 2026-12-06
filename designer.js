@@ -576,6 +576,27 @@
     L.fixedH = true; L.rot = 0;
     L.x = r.x + r.w / 2; L.y = r.y + r.h / 2;
   }
+  // Using a game's cover art sets that console's real case, once per console. Change it yourself
+  // afterwards (e.g. a Wii cover in a Blu-ray case) and it's left alone until you use another console's cover.
+  function autoCaseFor(consoleKey) {
+    var ck = CONSOLE_CASE[consoleKey];
+    if (!ck || D.autoConsole === consoleKey) return;
+    D.autoConsole = consoleKey;
+    if (ck === D.caseKey || caseOf(D.caseKey).disc) return; // already right, or you're making a disc label
+    var before = D.caseKey;
+    D.caseKey = ck; renderCases(); resizeCanvas(); draw();
+    toast('Case set to ' + caseOf(ck).name + ' for ' + (CONSOLE_NAMES[consoleKey] || 'this console') + '. Change it any time in "Case you own".');
+    D.undoCase = before;
+    showCaseUndo(before);
+  }
+  function showCaseUndo(before) {
+    if (!D.caseUndo) return;
+    D.caseUndo.innerHTML = '';
+    D.caseUndo.appendChild(el('span', { text: 'Changed automatically for the console. ' }));
+    D.caseUndo.appendChild(el('a', { href: '#', text: '↩ Use ' + caseOf(before).name + ' instead', onclick: function (e) {
+      e.preventDefault(); D.caseKey = before; renderCases(); resizeCanvas(); draw(); D.caseUndo.innerHTML = '';
+    } }));
+  }
   function addFitted(img, fit, extra) {
     var L = Object.assign({ type: 'img', img: img, x: 0, y: 0, w: 10, h: 10, fixedH: true, rot: 0, opacity: 1, fit: fit }, extra || {});
     if (fit === 'whole') L.wholeImg = img;
@@ -594,6 +615,7 @@
 
     // case picker: top choices + search
     D.caseLabel = el('div', { class: 'dz-current' });
+    D.caseUndo = el('div', { class: 'dz-hint dz-caseundo' });
     D.caseList = el('div', { class: 'dz-list' });
     D.caseSearch = el('input', { type: 'search', placeholder: 'Search cases or consoles… (blu-ray, PS2, 3DS…)', oninput: renderCases });
     D.frontChk = el('input', { type: 'checkbox', onchange: function (e) { D.frontOnly = e.target.checked; resizeCanvas(); draw(); } });
@@ -643,7 +665,7 @@
     function grp(tab, kids) { return el('div', { class: 'dz-grp', 'data-tab': tab }, kids); }
     var left = el('div', { class: 'dz-side' }, [grp('case', [
       el('h4', { text: '1 · Case you own' }),
-      D.caseLabel, D.caseSearch, D.caseList,
+      D.caseLabel, D.caseUndo, D.caseSearch, D.caseList,
       el('label', { class: 'dz-chk' }, [D.frontChk, ' Front cover only'])]), grp('look', [
       el('h4', { text: '2 · Console look' }),
       D.looks,
@@ -739,7 +761,7 @@
     D.caseList.innerHTML = '';
     list.slice(0, 8).forEach(function (c) {
       D.caseList.appendChild(el('button', { class: 'dz-case' + (c.key === D.caseKey ? ' on' : ''), onclick: function () {
-        D.caseKey = c.key; D.caseSearch.value = ''; renderCases(); resizeCanvas(); draw();
+        D.caseKey = c.key; D.caseSearch.value = ''; if (D.caseUndo) D.caseUndo.innerHTML = ''; renderCases(); resizeCanvas(); draw();
       } }, [el('b', { text: c.name }), consolesFor(c.key).length
         ? el('span', { class: 'dz-uses' }, consolesFor(c.key).map(function (u) { return el('i', { style: '--cc:' + consoleColor(u.key), text: u.name }); }))
         : el('span', { text: c.hint })]));
@@ -1527,12 +1549,14 @@
       tile('Logo', pc.logo, function () { canvasToImg(pc.logo).then(function (im) { addImage(im); track('logo'); }); });
       var ban = lk ? cropBanner(img, lk.layout, lk.key) : null;
       if (ban && lk) { var clogo = consoleLogo(ban, lk); tile(lk.name + ' logo', clogo, function () { canvasToImg(clogo).then(function (im) { addImage(im); track('clogo'); }); }); }
-      tile('Front', pc.front, function () { canvasToImg(pc.front).then(function (im) { if (addFitted(im, 'front')) track('front'); }); });
+      var gp = g && g.p;
+      tile('Front', pc.front, function () { autoCaseFor(gp); canvasToImg(pc.front).then(function (im) { if (addFitted(im, 'front')) track('front'); }); });
       tile('Whole cover', pc.whole, function () {
+        autoCaseFor(gp);
         Promise.all([canvasToImg(pc.whole), canvasToImg(pc.front)]).then(function (ims) { if (addFitted(ims[0], 'whole', { frontImg: ims[1] })) track('whole'); });
       });
-      if (pc.back) tile('Back', pc.back, function () { canvasToImg(pc.back).then(function (im) { if (addFitted(im, 'back')) track('back'); }); });
-      if (pc.spine) tile('Spine', pc.spine, function () { canvasToImg(pc.spine).then(function (im) { if (addFitted(im, 'spine')) track('spine'); }); });
+      if (pc.back) tile('Back', pc.back, function () { autoCaseFor(gp); canvasToImg(pc.back).then(function (im) { if (addFitted(im, 'back')) track('back'); }); });
+      if (pc.spine) tile('Spine', pc.spine, function () { autoCaseFor(gp); canvasToImg(pc.spine).then(function (im) { if (addFitted(im, 'spine')) track('spine'); }); });
       if (ban && lk) tile('Real banner', ban, function () {
         canvasToImg(ban).then(function (im) { setLook(lk); D.realBanner = { look: lk.key, img: im, layout: lk.layout, from: g.t }; updateRealBtn(); draw(); });
       });
@@ -1918,6 +1942,7 @@
     '.dz-list{display:flex;flex-direction:column;gap:5px;margin-top:8px}',
     '.dz-case{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#24202f;border:1px solid #34303f;border-radius:9px;padding:7px 10px;color:#f2f0f7;cursor:pointer}',
     '.dz-case span{font-size:11px;color:#9d97ad}',
+    '.dz-caseundo:empty{display:none}.dz-caseundo{margin:2px 0 6px}.dz-caseundo a{color:#ffd23f}',
     '.dz-uses{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.dz-uses i{font-style:normal;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;color:#fff;background:var(--cc,#555);text-shadow:0 1px 1px #0006}',
     '.dz-case.on{border-color:#ffd23f;background:#2f2a1a}',
     '.dz-looks{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px}',
@@ -2001,5 +2026,5 @@
     open(); D.root.classList.remove('hidden');
     setTimeout(function () { D.libSearch.value = g.t; libSearch(); openGamePieces(g); D.pieces.scrollIntoView({ block: 'nearest' }); }, 50);
   }
-  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
+  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, autoCaseFor: autoCaseFor, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
 })();
