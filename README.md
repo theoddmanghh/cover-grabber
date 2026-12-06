@@ -31,7 +31,7 @@ Get everything from the [Releases](../../releases) page:
 ## Features
 
 **Cover browser**
-- Wii, Xbox 360, Xbox One, PS3, PS4, PS5, 3DS and DS, plus **35+ more consoles** (NES to Switch 2, PS1/PS2/PSP/Vita, original Xbox, Series X|S, Sega, Atari, Neo Geo…) in a **More consoles** menu, all from The Cover Project, with an "All" view and instant search
+- Wii, Xbox 360, Xbox One, PS3, PS4, PS5, 3DS and DS, plus **35+ more consoles** (NES to Switch 2, PS1/PSP/Vita, original Xbox, Series X|S, Sega, Atari, Neo Geo…) in a **More consoles** menu, all from The Cover Project, with an "All" view and instant search
 - Previews, region / format / case-type labels, one-click **Download** or **Download all**
 - Saves to `Downloads\Game Covers\<Console>\Game Name.jpg`
 - Ads and trackers blocked; game lists and previews cached for speed

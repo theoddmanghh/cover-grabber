@@ -24,7 +24,6 @@
     { key: 'ps5',  label: 'PS5',      re: /(playstation|ps)\s*-?\s*5(?!\d)/i,  color: '#c9d3e6' },
     { key: '3ds',  label: '3DS',      re: /\b(new\s+)?(nintendo\s+)?3ds\b/i,  color: '#e4322b' },
     { key: 'ds',   label: 'DS',       re: /(^|\s)(nintendo\s+)?ds(\s|$)/i,     color: '#a7aab3' },
-    { key: 'ps2',  label: 'PS2',      re: /(playstation|^ps)\s*-?\s*2(?!\d)/i, color: '#1d3fa0', retro: true },
     { key: 'ps1',  label: 'PS1',      re: /^(sony\s*)?(playstation|psx|ps\s*one|psone|ps1)(\s*1)?$/i, color: '#8e9aaf', retro: true },
     { key: 'n64',  label: 'N64',      re: /nintendo\s*64|^n64$/i, color: '#2e8b57', retro: true }
   ];
@@ -237,13 +236,14 @@
     links.forEach(function (l) {
       if (used[l.id] || seen[l.id]) return; seen[l.id] = 1;
       var t = clean(l.text);
+      if (/(playstation|^ps)\s*-?\s*2(?!\d)/i.test(t)) return; // PS2 is left out: no reliable full covers
       if (t.length < 2 || t.length > 40 || /^\d+$/.test(t) || /^(all|more|recent|new|top|home|search|request|browse|view all)/i.test(t)) return;
       out.push({ key: 'c' + l.id, label: t, color: autoColor(t), group: 'Other', id: l.id });
     });
     return out;
   }
   function setExtras(list) {
-    state.extra = (list || []).filter(function (p) { return !PLATFORMS.some(function (m) { return m.key === p.key; }); }).map(function (p) { state.catIds[p.key] = p.id; return { key: p.key, label: p.label, color: p.color, group: p.group || 'Other', id: p.id }; });
+    state.extra = (list || []).filter(function (p) { return p.key !== 'ps2' && !/(playstation|^ps)\s*-?\s*2(?!\d)/i.test(p.label || '') && !PLATFORMS.some(function (m) { return m.key === p.key; }); }).map(function (p) { state.catIds[p.key] = p.id; return { key: p.key, label: p.label, color: p.color, group: p.group || 'Other', id: p.id }; });
   }
 
   function matchPlatforms(links) {
@@ -419,7 +419,7 @@
 
   // Consoles grouped into families, each a compact row of buttons; a search box filters them.
   var FAMILIES = [
-    { name: 'PlayStation', keys: ['ps1', 'ps2', 'ps3', 'ps4', 'ps5', 'psp', 'vita'] },
+    { name: 'PlayStation', keys: ['ps1', 'ps3', 'ps4', 'ps5', 'psp', 'vita'] },
     { name: 'Xbox', keys: ['xbox', 'x360', 'xone', 'xsx'] },
     { name: 'Nintendo', keys: ['sw2', 'sw', 'wiiu', 'wii', 'gc', '3ds', 'ds'] },
     { name: 'Retro', keys: ['n64', 'snes', 'nes', 'gba', 'gbc', 'gb', 'vb'] },
@@ -1049,7 +1049,7 @@
   // 5) PlayStation DataCenter (psxdatacenter.com): the full PS2 library for USA, Europe and Japan, with
   //    300 dpi scans of the whole cover (back · spine · front, 3225 × 2155 px = a DVD wrap) for each version.
   var PDC_SITE = 'https://psxdatacenter.com/psx2/';
-  var PDC = { ps2: [{ list: 'ulist2.html', region: 'USA' }, { list: 'plist2.html', region: 'Europe' }, { list: 'jlist2.html', region: 'Japan' }] };
+  var PDC = {}; // PS2 removed for now (no source with full covers for every game)
   function pdcPretty(t) {
     return String(t).toLowerCase().replace(/\s+/g, ' ').trim()
       .replace(/(^|[\s\-:(.\/&'"])([a-z])/g, function (m, a, b) { return a + b.toUpperCase(); })
