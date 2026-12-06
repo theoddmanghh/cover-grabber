@@ -13,7 +13,7 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - **🎨 Brand-new modern design:**
   - A **sidebar** with your library (All games, Favourites, My games), the main consoles with game counts, and every extra console in tidy expandable groups.
   - A slim **top bar** with a big search box.
-  - A big **box-art grid** that fills the screen, with each card showing the front of the cover like a game library.
+  - Clean, instant **game cards** with a colour strip for each console (hover any game to see its cover), and a **box-art grid** for your **Favourites** and **My games**, showing the front of each cover like a game library.
   - Smooth animations, and the game window fills most of the screen.
   - On phones, the sidebar becomes a scrolling row.
   - Every style (Original, Midnight, Wii, Xbox…) still works.

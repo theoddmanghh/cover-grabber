@@ -415,6 +415,7 @@
   }
 
   function buildChips() {
+    var keepScroll = ui.chips.scrollTop;
     ui.chips.innerHTML = '';
     var nf = Object.keys(state.favs).length, nc = Object.keys(state.col).length;
     function item(p, count) {
@@ -451,7 +452,15 @@
       sel.value = '';
       ui.chips.appendChild(sel);
     }
+    ui.chips.scrollTop = keepScroll;
     updateViewTitle();
+  }
+  // update the little counts without rebuilding the list
+  function updateNavCounts() {
+    if (!ui.chips) return;
+    var set = function (k, v) { var c = ui.chips.querySelector('.chip[data-k="' + k + '"]'); if (!c) return; var n = c.querySelector('.nc'); if (!n && v) { n = el('span', { class: 'nc' }); c.appendChild(n); } if (n) n.textContent = v || ''; };
+    PLATFORMS.forEach(function (p) { set(p.key, state.games[p.key] ? state.games[p.key].length.toLocaleString() : ''); });
+    set('fav', Object.keys(state.favs).length || ''); set('col', Object.keys(state.col).length || '');
   }
   function updateViewTitle() {
     if (!ui.viewTitle) return;
@@ -501,7 +510,9 @@
   async function selectPlatform(key) {
     state.platform = key; state.shown = 240;
     ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
-    buildChips();
+    var ms = ui.chips.querySelector('select.more');
+    if (ms) { var cur = (state.extra || []).find(function (p) { return p.key === key; }); ms.options[0].text = cur ? cur.label : '＋ More (' + state.extra.length + ')'; ms.classList.toggle('on', !!cur); ms.value = ''; }
+    updateViewTitle();
     if (key === 'fav' || key === 'col') { render(); return; }
     var keys = key === 'all' ? allPlats().map(function (p) { return p.key; }) : [key];
     for (var k of keys) {
@@ -616,6 +627,7 @@
       ui.bulk.classList.remove('hidden');
     } else ui.bulk.classList.add('hidden');
     renderRecent(); renderColBar(); updateViewTitle();
+    ui.grid.classList.toggle('pics', !!(state.pics && (state.platform === 'fav' || state.platform === 'col')));
     if (!list.length) {
       if (state.platform === 'col') {
         ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'Nothing in My games matches that search.' : state.colFilter === 'all'
@@ -641,8 +653,8 @@
     list.slice(0, state.shown).forEach(function (g) {
       var p = platOf(g.p) || { color: '#888', label: g.p };
       var off = offlineGame(g);
-      var pic = state.pics ? el('span', { class: 'pv' }) : null;
-      var card = el('button', { class: 'card' + (pic ? ' haspic' : '') + (OFFLINE && !off ? ' dim' : ''), onclick: function () { hoverHide(); openGame(g); },
+      var pic = state.pics && (state.platform === 'fav' || state.platform === 'col') ? el('span', { class: 'pv' }) : null;
+      var card = el('button', { class: 'card' + (pic ? ' haspic' : '') + (OFFLINE && !off ? ' dim' : ''), style: '--pc:' + p.color, onclick: function () { hoverHide(); openGame(g); },
         onmouseenter: function (e) { prefetchGame(g); if (!pic) hoverShow(e.currentTarget, g); }, onmouseleave: function () { hoverHide(); } }, [
         pic,
         el('span', { class: 'row' }, [el('span', { class: 'plat', style: 'background:' + p.color, text: p.label }),
@@ -657,7 +669,7 @@
     ui.more.style.display = list.length > state.shown ? 'block' : 'none';
   }
 
-  function setStatus(s) { ui.status.textContent = s; clearTimeout(setStatus._t); setStatus._t = setTimeout(function () { if (ui.chips && !ui.chips.matches(':hover')) buildChips(); }, 400); }
+  function setStatus(s) { ui.status.textContent = s; clearTimeout(setStatus._t); setStatus._t = setTimeout(updateNavCounts, 300); }
 
   /* ---------- picture previews on the cards ----------
      Only for cards actually on screen, a few at a time, and remembered afterwards,
@@ -825,7 +837,7 @@
       var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
       var pop = el('div', { class: 'mgpop', 'data-cg': '1', onclick: function (x) { x.stopPropagation(); } });
       function close() { pop.remove(); document.removeEventListener('click', close); }
-      function changed() { sync(); buildChips(); render(); }
+      function changed() { sync(); updateNavCounts(); render(); }
       function toggle(label, key) {
         var cb = el('input', { type: 'checkbox' }); cb.checked = !!(colGet(g) || {})[key];
         cb.onchange = function () { var p = {}; p[key] = cb.checked; colSet(g, p); changed(); };
@@ -1127,7 +1139,7 @@
     box.appendChild(grid);
     var ck = el('input', { type: 'checkbox' }); ck.checked = state.pics;
     ck.onchange = function () { state.pics = ck.checked; try { localStorage.setItem('cg_pics', ck.checked ? '1' : '0'); } catch (e) { } cachePut('pics', ck.checked ? 'on' : 'off'); render(); };
-    box.appendChild(el('label', { class: 'stck' }, [ck, ' Show cover pictures on the game cards']));
+    box.appendChild(el('label', { class: 'stck' }, [ck, ' Show cover pictures in Favourites and My games']));
     box.appendChild(el('div', { class: 'stck', style: 'margin-top:4px;font-size:12px', text: 'Tip: hover over any game to preview its cover.' }));
     ui.root.appendChild(box);
     place();
@@ -1215,7 +1227,7 @@
           el('button', { class: 'x nav', title: 'Next game (→)', text: '›', onclick: function () { stepGame(1); } }),
           myGamesPill(g),
           el('button', { class: 'x star' + (isFav(g) ? ' on' : ''), title: 'Favourite', text: isFav(g) ? '⭐' : '☆', onclick: function (e) {
-            var on = toggleFav(g), b = e.currentTarget; b.textContent = on ? '⭐' : '☆'; b.classList.toggle('on', on); buildChips(); render();
+            var on = toggleFav(g), b = e.currentTarget; b.textContent = on ? '⭐' : '☆'; b.classList.toggle('on', on); updateNavCounts(); render();
           } }),
           el('button', { class: 'x', title: 'Close (Esc)', text: '✕', onclick: closePanel })
         ])
@@ -1909,7 +1921,7 @@
     '.v2 .brand{display:flex;align-items:center;gap:11px;padding:18px 18px 14px}.v2 .brand .logo{width:38px;height:38px;flex:none;border-radius:10px}',
     '.v2 .brand .name{font-size:16px;font-weight:800;color:var(--tx);display:flex;align-items:center;gap:6px}.v2 .brand .tag{font-size:11px;color:var(--mut);margin-top:1px}',
     '.v2 .brand .badge{font-size:9px;padding:2px 5px;border-radius:5px;background:var(--ac);color:var(--onac)}',
-    '.v2 .snav{flex:1;overflow-y:auto;padding:4px 10px 10px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}',
+    '.v2 .snav{flex:1;min-height:0;flex-wrap:nowrap;overflow-x:hidden;overflow-y:auto;padding:4px 10px 10px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin}',
     '.v2 .nh{font-size:10.5px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--mut2);padding:14px 10px 6px}',
     '.v2 .snav .chip{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--tx2);font-size:13.5px;font-weight:600;text-align:left;cursor:pointer;transition:background .14s,color .14s}',
     '.v2 .snav .chip:hover{background:var(--s1);color:var(--tx)}',
@@ -1919,7 +1931,7 @@
     '.v2 .ngrp summary{list-style:none;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;color:var(--tx2);font-size:13.5px;font-weight:600;cursor:pointer}',
     '.v2 .ngrp summary::-webkit-details-marker{display:none}.v2 .ngrp summary::before{content:"›";width:16px;text-align:center;color:var(--mut);transition:transform .15s;font-size:16px}',
     '.v2 .ngrp[open] summary::before{transform:rotate(90deg)}.v2 .ngrp summary:hover{background:var(--s1)}.v2 .ngrp .chip{padding-left:36px}',
-    '.v2 .snav select.more{display:none}',
+    '.v2 .snav select.more{display:none}.v2 .snav>*{flex-shrink:0}',
     '.v2 .stools{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-top:1px solid var(--bd)}',
     '.v2 .slink{display:flex;align-items:center;gap:8px;width:100%;background:none;border:0;border-radius:10px;padding:8px 10px;color:var(--tx2);font-size:13px;font-weight:600;text-align:left;cursor:pointer;text-decoration:none}.v2 .slink:hover{background:var(--s1);color:var(--tx)}',
     '.v2 .slink.hidden{display:none}.v2 .qbtn{color:var(--ac)}',
@@ -1942,7 +1954,11 @@
     '.v2 .card:hover{transform:translateY(-4px);border-color:var(--bd2);box-shadow:0 16px 34px #0008}',
     '.v2 .card .row,.v2 .card .title{padding:0 12px}.v2 .card .title{order:2;font-size:13.5px;font-weight:700;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:4px}',
     '.v2 .card .row{order:3;width:100%;box-sizing:border-box}.v2 .card .plat{font-size:10px}',
-    '.v2 .card:not(.haspic){padding:14px 0 12px;min-height:90px}',
+    '.v2 .grid:not(.pics){grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}',
+    '.v2 .card:not(.haspic){padding:14px 0 13px;min-height:92px;justify-content:space-between;background:linear-gradient(135deg,color-mix(in srgb,var(--pc,#888) 15%,var(--s1)) 0%,var(--s1) 62%)}',
+    '.v2 .card:not(.haspic)::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--pc,#888)}',
+    '.v2 .card:not(.haspic) .title{order:1;font-size:14.5px;-webkit-line-clamp:3;margin:0}.v2 .card:not(.haspic) .row{order:2}',
+    '.v2 .card:not(.haspic):hover{transform:translateY(-3px)}',
     '.v2 .card.haspic .pv{aspect-ratio:3/4;border-bottom:0}.v2 .card.haspic .pv img{object-position:100% 50%}',
     '.v2 .card.haspic .pv::before{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:linear-gradient(transparent,#0006);z-index:1;pointer-events:none}',
     '.v2 .more{margin:0 auto 30px}',
@@ -1951,7 +1967,7 @@
       '.cg.v2{display:block}' +
       '.v2 .side{position:static;height:auto;border-right:0;border-bottom:1px solid var(--bd);overflow:visible}' +
       '.v2 .brand{padding:10px 12px 6px}.v2 .brand .tag{display:none}.v2 .brand .logo{width:30px;height:30px}' +
-      '.v2 .snav{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:4px 10px 10px;gap:6px}' +
+      '.v2 .snav{flex-direction:row;overflow-x:auto;overflow-y:hidden;padding:4px 10px 8px;gap:6px;scrollbar-width:none;flex:none}.v2 .snav::-webkit-scrollbar{display:none}' +
       '.v2 .nh,.v2 .ngrp,.v2 .stools,.v2 .sfoot{display:none}' +
       '.v2 .snav .chip{width:auto;flex:none;height:34px;box-sizing:border-box;padding:0 12px;border:1px solid var(--bd);border-radius:999px;font-size:12.5px;background:var(--s1)}.v2 .snav .chip .nl{flex:none}' +
       '.v2 .snav .chip.on{box-shadow:none;background:var(--ac);color:var(--onac);border-color:var(--ac)}.v2 .snav .chip .nc{display:none}' +
