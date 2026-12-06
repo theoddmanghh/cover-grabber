@@ -541,6 +541,38 @@
   function frontRect() { var d = dims(); return d.front ? { x: 0, y: 0, w: d.W, h: d.H } : { x: d.panel + d.spine, y: 0, w: d.panel, h: d.H }; }
   function backRect() { var d = dims(); return d.front ? null : { x: 0, y: 0, w: d.panel, h: d.H }; }
   function spineRect() { var d = dims(); return d.front ? null : { x: d.panel, y: 0, w: d.spine, h: d.H }; }
+  // Pieces added as a whole cover / front / back / spine remember their area and always fill it,
+  // re-stretching when the case or "front only" changes. Move or resize one by hand and it stays put.
+  function areaRect(fit) {
+    var d = dims();
+    if (fit === 'whole') return { x: 0, y: 0, w: d.W, h: d.H };
+    if (fit === 'front') return frontRect();
+    if (fit === 'back') return backRect();
+    if (fit === 'spine') return spineRect();
+    return null;
+  }
+  function applyFit(L) {
+    if (!L.fit) return;
+    var r = areaRect(L.fit), c = caseOf(D.caseKey), d = dims();
+    if (!r) { L.hidden = true; return; }
+    L.hidden = false;
+    // a whole wrap on a front-only cover or a disc shows just its front
+    var useFront = L.fit === 'whole' && (d.front || c.disc) && L.frontImg;
+    L.img = useFront ? L.frontImg : (L.wholeImg || L.img);
+    var iw = L.img.naturalWidth || L.img.width, ih = L.img.naturalHeight || L.img.height;
+    if (c.disc) { var s = Math.max(r.w / iw, r.h / ih); L.w = iw * s; L.h = ih * s; } // fill the round label
+    else { L.w = r.w; L.h = r.h; } // stretch to fit the case exactly
+    L.fixedH = true; L.rot = 0;
+    L.x = r.x + r.w / 2; L.y = r.y + r.h / 2;
+  }
+  function addFitted(img, fit, extra) {
+    var L = Object.assign({ type: 'img', img: img, x: 0, y: 0, w: 10, h: 10, fixedH: true, rot: 0, opacity: 1, fit: fit }, extra || {});
+    if (fit === 'whole') L.wholeImg = img;
+    applyFit(L);
+    if (L.hidden) { toast('Turn off "Front cover only" to use the ' + fit); return null; }
+    D.layers.unshift(L); D.sel = L; draw(); showProps();
+    return L;
+  }
 
   /* ---------- UI ---------- */
   function build() {
@@ -1012,11 +1044,13 @@
     var oldF = D.lastFront;
     D.canvas.width = d.W; D.canvas.height = d.H;
     var nf = frontRect();
-    if (oldF) D.layers.forEach(function (L) { // keep things in the same spot on the front when the case changes
-      var s = nf.h / oldF.h;
+    if (oldF) D.layers.forEach(function (L) {
+      if (L.fit) { applyFit(L); return; } // whole cover / front / back / spine: stretch to the new case
+      var s = nf.h / oldF.h; // logos and text: same spot on the front, same shape
       L.x = nf.x + (L.x - oldF.x) * s; L.y = nf.y + (L.y - oldF.y) * s;
-      if (L.type === 'text') L.size *= s; else L.w *= s;
+      if (L.type === 'text') L.size *= s; else { L.w *= s; if (L.fixedH) L.h *= s; }
     });
+    else D.layers.forEach(applyFit);
     D.lastFront = nf;
     D.canvas.style.background = caseOf(D.caseKey).disc ? 'transparent' : '#fff';
     D.canvas.style.borderRadius = caseOf(D.caseKey).disc ? '50%' : '3px';
@@ -1099,7 +1133,7 @@
         function ref(im) { if (!im) return null; var i = imgs.indexOf(im); if (i < 0) { imgs.push(im); i = imgs.length - 1; } return i; }
         var out = { v: 1, caseKey: sn.caseKey, frontOnly: sn.frontOnly, look: sn.look, banner: sn.banner, spineText: sn.spineText, bg: sn.bg, bg2: sn.bg2, grad: sn.grad,
           bgImg: ref(sn.bgImg), realBanner: sn.realBanner ? { look: sn.realBanner.look, layout: sn.realBanner.layout, from: sn.realBanner.from, img: ref(sn.realBanner.img) } : null,
-          layers: sn.layers.map(function (l) { var c = Object.assign({}, l); if (l.img) c.img = ref(l.img); return c; }) };
+          layers: sn.layers.map(function (l) { var c = Object.assign({}, l); if (l.img) c.img = ref(l.img); if (l.wholeImg) c.wholeImg = ref(l.wholeImg); if (l.frontImg) c.frontImg = ref(l.frontImg); return c; }) };
         out.images = imgs.map(function (im) {
           var c = document.createElement('canvas'), k = Math.min(1, 3600 / Math.max(im.naturalWidth, im.naturalHeight));
           c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
@@ -1118,7 +1152,11 @@
       var sn = { caseKey: o.caseKey, frontOnly: o.frontOnly, look: o.look, banner: o.banner, spineText: o.spineText, bg: o.bg, bg2: o.bg2, grad: o.grad,
         bgImg: o.bgImg == null ? null : imgs[o.bgImg],
         realBanner: o.realBanner ? { look: o.realBanner.look, layout: o.realBanner.layout, from: o.realBanner.from, img: imgs[o.realBanner.img] } : null,
-        layers: o.layers.map(function (l) { var c = Object.assign({}, l); if (l.type === 'img') c.img = imgs[l.img]; return c; }).filter(function (l) { return l.type !== 'img' || l.img; }) };
+        layers: o.layers.map(function (l) {
+          var c = Object.assign({}, l);
+          if (l.type === 'img') { c.img = imgs[l.img]; c.wholeImg = typeof l.wholeImg === 'number' ? imgs[l.wholeImg] : null; c.frontImg = typeof l.frontImg === 'number' ? imgs[l.frontImg] : null; }
+          return c;
+        }).filter(function (l) { return l.type !== 'img' || l.img; }) };
       restore(sn); D.undo = [snapshot()];
       return true;
     } catch (e) { return false; }
@@ -1153,6 +1191,7 @@
     }
     D.layers.forEach(function (L) {
       if (L.placeholder && forExport) return; // untouched "Text" never ends up in the saved cover
+      if (L.hidden) return; // its back/spine area isn't on this cover
       ctx.save(); ctx.translate(L.x, L.y); ctx.rotate(L.rot * Math.PI / 180);
       if (L.placeholder) ctx.globalAlpha = 0.4;
       if (L.type === 'text') {
@@ -1308,12 +1347,13 @@
       if (Math.abs(x - cx) < tol) { x = cx; D.guides.push({ x: cx }); }
       if (Math.abs(y - cy) < tol) { y = cy; D.guides.push({ y: cy }); }
     }
+    if (D.sel.fit && (Math.abs(D.sel.x - x) > 1 || Math.abs(D.sel.y - y) > 1)) D.sel.fit = null; // moved by hand: keep it where you put it
     D.sel.x = x; D.sel.y = y; draw();
   }
   function onWheel(e) {
     if (!D.sel) return; e.preventDefault();
     var k = e.deltaY < 0 ? 1.06 : 1 / 1.06;
-    if (D.sel.type === 'text') D.sel.size = Math.max(10, Math.min(3000, D.sel.size * k)); else { D.sel.w = Math.max(20, Math.min(9000, D.sel.w * k)); if (D.sel.fixedH) D.sel.h *= k; }
+    if (D.sel.type === 'text') D.sel.size = Math.max(10, Math.min(3000, D.sel.size * k)); else { D.sel.fit = null; D.sel.w = Math.max(20, Math.min(9000, D.sel.w * k)); if (D.sel.fixedH) D.sel.h *= k; }
     draw(); showProps();
   }
 
@@ -1346,7 +1386,14 @@
         field('Outline', el('input', { type: 'color', value: L.strokeColor, oninput: function (e) { L.strokeColor = e.target.value; r(); } }))]));
       P.appendChild(field('Outline thickness', slider(0, Math.round(fh * 0.03), L.stroke, function (v) { L.stroke = v; r(); })));
     } else {
-      P.appendChild(field('Size', slider(20, Math.round(dims().W), L.w, function (v) { if (L.fixedH) L.h *= v / L.w; L.w = v; r(); })));
+      P.appendChild(field('Size', slider(20, Math.round(dims().W), L.w, function (v) { L.fit = null; if (L.fixedH) L.h *= v / L.w; L.w = v; r(); })));
+      if (L.type === 'img') P.appendChild(el('div', { class: 'dz-row' }, ['whole', 'front', 'back', 'spine'].filter(function (f) { return areaRect(f); }).map(function (f) {
+        return el('button', { class: 'dz-btn sm' + (L.fit === f ? ' on' : ''), title: 'Stretch it to fill the ' + f, text: '⤢ Fill ' + f, onclick: function () {
+          if (f === 'whole' && !L.wholeImg) L.wholeImg = L.img;
+          if (f !== 'whole') { L.img = L.wholeImg && L.fit === 'whole' && L.frontImg && f === 'front' ? L.frontImg : L.img; }
+          L.fit = f; applyFit(L); draw(); showProps();
+        } });
+      })));
       P.appendChild(field('See-through', slider(10, 100, L.opacity * 100, function (v) { L.opacity = v / 100; r(); })));
     }
     P.appendChild(field('Rotate', slider(-180, 180, L.rot, function (v) { L.rot = v; r(); })));
@@ -1454,7 +1501,10 @@
       if (!preview && previewUses.length) { // swap preview-quality layers for the full-quality pieces
         previewUses.forEach(function (u) {
           var src = u.role === 'clogo' ? clogoFull() : pc[u.role];
-          if (src && D.layers.indexOf(u.L) >= 0) canvasToImg(src).then(function (im) { u.L.img = im; draw(); });
+          if (src && D.layers.indexOf(u.L) >= 0) canvasToImg(src).then(function (im) {
+            if (u.role === 'whole') { u.L.wholeImg = im; if (pc.front) canvasToImg(pc.front).then(function (fi) { u.L.frontImg = fi; applyFit(u.L); draw(); }); }
+            u.L.img = im; if (u.L.fit) applyFit(u.L); draw();
+          });
         });
         previewUses = [];
         toast('Upgraded to full quality');
@@ -1464,10 +1514,12 @@
       tile('Logo', pc.logo, function () { canvasToImg(pc.logo).then(function (im) { addImage(im); track('logo'); }); });
       var ban = lk ? cropBanner(img, lk.layout, lk.key) : null;
       if (ban && lk) { var clogo = consoleLogo(ban, lk); tile(lk.name + ' logo', clogo, function () { canvasToImg(clogo).then(function (im) { addImage(im); track('clogo'); }); }); }
-      tile('Front', pc.front, function () { canvasToImg(pc.front).then(function (im) { var f = frontRect(); var L = { type: 'img', img: im, x: f.x + f.w / 2, y: f.y + f.h / 2, w: f.w, rot: 0, opacity: 1 }; D.layers.push(L); D.sel = L; track('front'); draw(); showProps(); }); });
-      tile('Whole cover', pc.whole, function () { canvasToImg(pc.whole).then(function (im) { addImage(im); track('whole'); }); });
-      if (pc.back) tile('Back', pc.back, function () { placeInto(pc.back, backRect(), 'back'); });
-      if (pc.spine) tile('Spine', pc.spine, function () { placeInto(pc.spine, spineRect(), 'spine'); });
+      tile('Front', pc.front, function () { canvasToImg(pc.front).then(function (im) { if (addFitted(im, 'front')) track('front'); }); });
+      tile('Whole cover', pc.whole, function () {
+        Promise.all([canvasToImg(pc.whole), canvasToImg(pc.front)]).then(function (ims) { if (addFitted(ims[0], 'whole', { frontImg: ims[1] })) track('whole'); });
+      });
+      if (pc.back) tile('Back', pc.back, function () { canvasToImg(pc.back).then(function (im) { if (addFitted(im, 'back')) track('back'); }); });
+      if (pc.spine) tile('Spine', pc.spine, function () { canvasToImg(pc.spine).then(function (im) { if (addFitted(im, 'spine')) track('spine'); }); });
       if (ban && lk) tile('Real banner', ban, function () {
         canvasToImg(ban).then(function (im) { setLook(lk); D.realBanner = { look: lk.key, img: im, layout: lk.layout, from: g.t }; updateRealBtn(); draw(); });
       });
@@ -1935,5 +1987,5 @@
     open(); D.root.classList.remove('hidden');
     setTimeout(function () { D.libSearch.value = g.t; libSearch(); openGamePieces(g); D.pieces.scrollIntoView({ block: 'nearest' }); }, 50);
   }
-  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS } };
+  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
 })();

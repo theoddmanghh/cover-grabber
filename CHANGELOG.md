@@ -2,6 +2,15 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.7.1
+**Cover maker: pictures line up with the case**
+- **Whole cover**, **Front**, **Back** and **Spine** now fill their part of the case exactly, instead of being dropped in at a random size.
+- **Changing the case stretches them to fit.** Switch from DVD to Blu-ray, 3DS, Switch… and full covers, fronts, backs and spines re-stretch to the new shape. Logos and text keep their shape and stay in the same spot.
+- **Front only / Full wrap:** a whole cover shows just its front art on a front-only cover, and goes back to the full wrap when you switch back. Backs and spines hide on front-only covers and come back afterwards.
+- **Disc label:** covers now fill the whole round disc instead of sitting small in the middle.
+- New **⤢ Fill whole / front / back / spine** buttons for any picture. Move or resize a picture by hand and it stays exactly where you put it.
+- Fixed pictures getting squashed when changing case.
+
 ## 1.7.0
 **Cover previews and styles** 🎨
 - **Cover preview on hover.** Hover over any game to see its cover pop up next to it. Nothing on the page moves. Previews are fetched only when you hover and then remembered, so it stays quick and gentle on The Cover Project. Saved-offline games show their saved cover.
