@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.0';
+  var APP_VERSION = '1.8.1';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;

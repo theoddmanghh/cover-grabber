@@ -2,6 +2,17 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.1
+**Android fix**
+- **Fixed the Android app not building**, so 1.8.0 had no APK. This version includes the Android app again.
+
+> **⚠ Consoles that don't fully work yet**
+> - **PS2: not included.** We couldn't get it working: no free source had full covers (back, spine and front) for the whole PS2 library, so PS2 is left out until a proper source is found.
+> - **Consoles The Cover Project has no covers for** only get **front box art** (from the libretro thumbnails project), not full printable covers. The banner at the top of the console's page tells you when this happens.
+> - **Full covers from the LaunchBox Games Database** (PS1, N64, GameCube, original Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and haven't been fully tested. Some games won't find a match, and those fall back to front art.
+
+Everything else is the same as 1.8.0 (see below).
+
 ## 1.8.0
 **My games, game info from the community, and print sheets** 📚🖼🏃
 

@@ -306,8 +306,6 @@ public class MainActivity extends Activity {
                 return true;
             case "cgOpenURL": {
                 String u = a.getString(0);
-                boolean page = u.endsWith("#cgpage");
-                if (page) u = u.substring(0, u.length() - 7);
                 if (!u.startsWith("https://") && !u.startsWith("http://")) throw new Exception("only web links");
                 runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))));
                 return true;
@@ -326,6 +324,8 @@ public class MainActivity extends Activity {
             }
             case "cgHttpGet": {
                 String u = a.getString(0);
+                boolean page = u.endsWith("#cgpage");
+                if (page) u = u.substring(0, u.length() - 7);
                 if (!u.startsWith("https://") && !u.startsWith("http://")) throw new Exception("bad link");
                 HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
                 c.setConnectTimeout(20000); c.setReadTimeout(90000);
