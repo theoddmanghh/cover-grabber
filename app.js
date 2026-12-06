@@ -502,6 +502,7 @@
     ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : k === 'all' ? 'All games' : k === 'fav' ? 'Favourites' : k === 'col' ? 'My games' : (p ? p.label : '');
   }
 
+  var KNOWN_CATS = { ps2: '6' }; // The Cover Project's PlayStation 2 section is view.php?cat_id=6
   async function resolvePlatforms(initialLinks) {
     var cached = await cacheGet('catIds');
     var map = matchPlatforms(initialLinks || []);
@@ -520,6 +521,7 @@
       }
     }
     if (cached) for (var c in cached) if (!map[c] && PLATFORMS.some(function (p) { return p.key === c; })) map[c] = cached[c];
+    for (var kc in KNOWN_CATS) if (!map[kc]) map[kc] = KNOWN_CATS[kc]; // known category numbers when the menu doesn't show them
     state.catIds = map;
     cachePut('catIds', map);
     // more consoles from the same console list (no extra requests if the page already has it)
@@ -589,7 +591,15 @@
     if (!OFFLINE && (!state.games[k] || !state.games[k].length) && LR[k]) { if (await useLr(k)) lrRemember(k); }
   }
   var lrKnownP = null;
-  function lrKnown() { if (!lrKnownP) lrKnownP = cacheGet('srcLr').then(function (v) { return v && typeof v === 'object' ? v : {}; }, function () { return {}; }); return lrKnownP; }
+  function lrKnown() {
+    if (!lrKnownP) lrKnownP = cacheGet('srcLr').then(function (v) {
+      v = v && typeof v === 'object' ? v : {};
+      // older versions wrongly remembered PS2 as "not on The Cover Project": forget that once
+      if (!v._ps2fix) { delete v.ps2; v._ps2fix = 1; cachePut('srcLr', v); }
+      return v;
+    }, function () { return {}; });
+    return lrKnownP;
+  }
   function lrRemember(k) { lrKnown().then(function (m) { m[k] = Date.now(); cachePut('srcLr', m); }); }
   function lrForget(k) { lrKnown().then(function (m) { delete m[k]; cachePut('srcLr', m); }); }
   async function useLr(k) {
@@ -1098,7 +1108,8 @@
       if (r.ok) return await r.text();
     } catch (e) { }
     if (!native('cgHttpGet')) throw new Error('could not reach ' + new URL(url).host);
-    return await (await viaNative(url)).blob.text();
+    var r = await window.cgHttpGet(url + '#cgpage'); // native fetch, allowed to return a web page
+    return await b64ToBlob(r.b64, r.type).text();
   }
   var LB_TYPES = /^(.*?) - (Box - Front|Box - Back|Box - Spine|Box - Full)( - Reconstructed)? \(([^)]*)\)/;
   function lbParse(html) {
@@ -2091,7 +2102,7 @@
     '.chip:not(.on):hover{background:var(--o2a2636,#2a2636)}.card{border-radius:14px}.card:hover{box-shadow:0 12px 28px #0007}',
     '.big:hover{filter:brightness(1.07)}.big:active,.ghost:active,.chip:active{transform:scale(.97)}.x:hover{color:var(--tx)}',
     '.panel{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:cgfade .16s ease-out}.panel.panel{padding:3vh 3vw}.panel .box{border-radius:20px;animation:cgpop .2s cubic-bezier(.2,.9,.3,1.2);width:100%;max-width:1900px;height:100%;max-height:100%}',
-    '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}.panel .cover img{width:100%;height:220px;max-height:none;object-fit:contain;background:var(--bg3)}',
+    '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}.panel .cover{min-width:0;overflow:hidden}.panel .cover button{min-width:0;max-width:100%;white-space:normal}.panel .cover .cbtns{display:flex;flex-wrap:wrap;gap:6px}.panel .cover .cbtns .big{flex:1 1 0;padding-left:8px;padding-right:8px}.panel .cover img{width:100%;height:220px;max-height:none;object-fit:contain;background:var(--bg3)}',
     '.panel .cover:only-child{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-auto-rows:min-content;column-gap:18px;row-gap:10px;align-items:start}',
     '.panel .cover:only-child>:first-child{grid-row:1/span 8}.panel .cover:only-child>img{max-height:calc(100vh - 290px);height:auto}.gnote{min-height:calc(100% - 30px)}.gpane:has(.gnote){display:flex;flex-direction:column}.gpane .gnote{flex:1}',
     '.cover{border-radius:14px}.cover:hover{border-color:var(--o3a3548,#3a3548);box-shadow:0 10px 24px #0005}.cover img{border-radius:8px}',

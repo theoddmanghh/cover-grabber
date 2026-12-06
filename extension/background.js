@@ -10,10 +10,11 @@ chrome.runtime.onMessage.addListener(function (msg, sender, reply) {
       }
       if (msg.t === 'showFolder') { chrome.downloads.showDefaultFolder(); return reply({ result: true }); }
       if (msg.t === 'http') {
-        var r = await fetch(msg.url, { referrer: 'https://www.thecoverproject.net/' });
+        var page = /#cgpage$/.test(msg.url), u = msg.url.replace(/#cgpage$/, '');
+        var r = await fetch(u, { referrer: 'https://www.thecoverproject.net/' });
         if (!r.ok) return reply({ error: 'HTTP ' + r.status });
         var type = r.headers.get('content-type') || '';
-        if (type.indexOf('text/html') >= 0) return reply({ error: 'not a file' });
+        if (type.indexOf('text/html') >= 0 && !page) return reply({ error: 'not a file' });
         var buf = new Uint8Array(await r.arrayBuffer()), bin = '', CH = 0x8000;
         for (var i = 0; i < buf.length; i += CH) bin += String.fromCharCode.apply(null, buf.subarray(i, i + CH));
         return reply({ result: { b64: btoa(bin), type: type, final: r.url } });

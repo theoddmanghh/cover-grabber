@@ -372,6 +372,8 @@ func main() {
 	// in-page download is blocked by the browser's cross-site rules).
 	httpc := &http.Client{Timeout: 90 * time.Second}
 	w.bind("cgHttpGet", func(raw string) (map[string]string, error) {
+		page := strings.HasSuffix(raw, "#cgpage") // a web page the app reads (game lists), not a file to save
+		raw = strings.TrimSuffix(raw, "#cgpage")
 		u, err := url.Parse(raw)
 		if err != nil || (u.Scheme != "https" && u.Scheme != "http") {
 			return nil, errors.New("bad link")
@@ -392,7 +394,7 @@ func main() {
 			return nil, err
 		}
 		ct := resp.Header.Get("Content-Type")
-		if strings.Contains(ct, "text/html") {
+		if strings.Contains(ct, "text/html") && !page {
 			return nil, errors.New("not a file")
 		}
 		return map[string]string{"b64": base64.StdEncoding.EncodeToString(data), "type": ct, "final": resp.Request.URL.String()}, nil

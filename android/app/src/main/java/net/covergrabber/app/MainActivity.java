@@ -306,6 +306,8 @@ public class MainActivity extends Activity {
                 return true;
             case "cgOpenURL": {
                 String u = a.getString(0);
+                boolean page = u.endsWith("#cgpage");
+                if (page) u = u.substring(0, u.length() - 7);
                 if (!u.startsWith("https://") && !u.startsWith("http://")) throw new Exception("only web links");
                 runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))));
                 return true;
@@ -332,7 +334,7 @@ public class MainActivity extends Activity {
                 int code = c.getResponseCode();
                 if (code != 200) throw new Exception("HTTP " + code);
                 String type = c.getContentType() == null ? "" : c.getContentType();
-                if (type.contains("text/html")) throw new Exception("not a file");
+                if (type.contains("text/html") && !page) throw new Exception("not a file");
                 byte[] data;
                 try (InputStream in = c.getInputStream()) { data = readAll(in); }
                 JSONObject o = new JSONObject();
