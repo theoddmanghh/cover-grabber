@@ -1147,7 +1147,7 @@
       var a = n.closest('a'), src = (a && /launchbox-app\.com/.test(a.getAttribute('href') || '') && a.getAttribute('href')) || n.getAttribute('data-src') || n.getAttribute('src') || n.getAttribute('href') || '';
       if (!/^https?:|^\/\//.test(src)) return;
       if (src.indexOf('//') === 0) src = 'https:' + src;
-      var type = m[2].replace('Box - ', '').toLowerCase(), reg = m[4] || 'World', R = out.regions[reg] = out.regions[reg] || {};
+      var type = m[2].replace('Box - ', '').toLowerCase(), reg = (m[4] && m[4] !== 'null') ? m[4] : 'Other region', R = out.regions[reg] = out.regions[reg] || {};
       if (!out.title) out.title = m[1];
       if (!R[type] || (m[3] && type === 'front')) R[type] = src; // a reconstructed front is the cleanest
     });
