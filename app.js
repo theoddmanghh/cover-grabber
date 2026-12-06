@@ -496,7 +496,7 @@
     if (ui.hero) {
       var fam = FAMILIES.find(function (f) { return f.keys.indexOf(k) >= 0; });
       ui.hero.style.setProperty('--hc', p ? p.color : k === 'col' ? '#5ad17a' : 'var(--ac)');
-      ui.heroKicker.textContent = state.query ? 'Search' : p ? (fam ? fam.name : 'Console') + (state.srcLr[k] ? ' · box art from libretro thumbnails' : '') : 'Library';
+      ui.heroKicker.textContent = state.query ? 'Search' : p ? (fam ? fam.name : 'Console') + (state.srcLr[k] ? (PDC[k] ? ' · full covers from PlayStation DataCenter' : ' · box art from libretro thumbnails') : '') : 'Library';
       ui.heroMark.textContent = state.query ? '⌕' : p ? (SHORT[k] || p.label) : k === 'fav' ? '★' : k === 'col' ? '📚' : '🎮';
     }
     ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : k === 'all' ? 'All games' : k === 'fav' ? 'Favourites' : k === 'col' ? 'My games' : (p ? p.label : '');
@@ -703,7 +703,7 @@
       ui.bulk.classList.remove('hidden');
     } else ui.bulk.classList.add('hidden');
     renderRecent(); renderColBar(); updateViewTitle();
-    if (state.srcLr[state.platform] && ui.status) ui.status.textContent += ' · The Cover Project has no covers for this console, so these are front box arts from the libretro thumbnails project';
+    if (state.srcLr[state.platform] && ui.status && !PDC[state.platform]) ui.status.textContent += ' · The Cover Project has no covers for this console, so these are front box arts from the libretro thumbnails project';
     ui.grid.classList.toggle('pics', !!(state.pics && (state.platform === 'fav' || state.platform === 'col')));
     if (!list.length) {
       if (state.platform === 'col') {
