@@ -598,7 +598,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages, wrap: function (s, k, t) { return makeFullWrap(s, k, t); }, wrapParts: function (p, k, t) { return makeWrapFromParts(p, k, t); } };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages, wrap: function (s, k, t, ex) { return makeFullWrap(s, k, t, ex); }, wrapParts: function (p, k, t) { return makeWrapFromParts(p, k, t); } };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)
@@ -1805,39 +1805,97 @@
 
   /* ---------- logo cutter ---------- */
   // Build a full printable wrap (back · spine · front) at the console's real case size from front-only art.
-  function makeFullWrap(src, consoleKey, title) {
-    return loadImg(src).then(function (img) {
+  function makeFullWrap(src, consoleKey, title, extra) {
+    extra = extra || {};
+    function load(u) { return u ? loadImg(u).catch(function () { return null; }) : Promise.resolve(null); }
+    return Promise.all([loadImg(src)].concat((extra.shots || []).slice(0, 3).map(load))).then(function (all) {
+      var img = all[0], shots = all.slice(1).filter(Boolean);
       var c = caseOf(CONSOLE_CASE[consoleKey] || 'dvd'), k = 11.8; // ~300 dpi
       var W = Math.round(c.w * k), H = Math.round(c.h * k), sp = Math.round((c.spine || 14) * k), pw = Math.round((W - sp) / 2);
       var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      var x = cv.getContext('2d');
-      function cover(dx, dy, dw, dh) { var s = Math.max(dw / img.naturalWidth, dh / img.naturalHeight), w = img.naturalWidth * s, h = img.naturalHeight * s; x.drawImage(img, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h); }
-      // back: the front art, blurred and darkened, with the title
-      x.save(); x.beginPath(); x.rect(0, 0, pw, H); x.clip();
-      try { x.filter = 'blur(' + Math.round(W / 90) + 'px) saturate(1.2) brightness(.5)'; } catch (e) { }
-      cover(-pw * 0.1, -H * 0.1, pw * 1.2, H * 1.2);
-      x.filter = 'none'; x.fillStyle = 'rgba(0,0,0,.35)'; x.fillRect(0, 0, pw, H);
-      x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'top';
-      var fs = Math.round(pw / 12); x.font = '800 ' + fs + 'px "Segoe UI",Arial,sans-serif';
-      var words = String(title || '').split(/\s+/), lines = [], line = '';
-      words.forEach(function (w) { var t = line ? line + ' ' + w : w; if (x.measureText(t).width > pw * 0.8 && line) { lines.push(line); line = w; } else line = t; });
-      if (line) lines.push(line);
-      lines.slice(0, 4).forEach(function (l, i) { x.fillText(l, pw / 2, H * 0.12 + i * fs * 1.2); });
-      x.restore();
-      // spine: dark, with the console's colour band, console name and title
-      var p = (window.__cgLib && window.__cgLib.color) ? window.__cgLib.color(consoleKey) : '#444';
-      x.fillStyle = '#121214'; x.fillRect(pw, 0, sp, H);
-      x.fillStyle = p; x.fillRect(pw, 0, sp, Math.round(H * 0.12));
-      x.save(); x.translate(pw + sp / 2, H * 0.06); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
-      x.font = '800 ' + Math.round(sp * 0.42) + 'px "Segoe UI",Arial,sans-serif';
-      var cname = (CONSOLE_NAMES[consoleKey] || '').toUpperCase(); x.rotate(Math.PI / 2); x.fillText(cname, 0, 0); x.restore();
-      x.save(); x.translate(pw + sp / 2, H * 0.14); x.rotate(Math.PI / 2); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle';
-      var ts = Math.round(sp * 0.5); x.font = '700 ' + ts + 'px "Segoe UI",Arial,sans-serif';
-      var t = String(title || ''); while (x.measureText(t).width > H * 0.82 && t.length > 4) t = t.slice(0, -2);
-      if (t !== String(title || '')) t = t.replace(/\s*\S?$/, '') + '…';
-      x.fillText(t, 0, 0); x.restore();
-      // front: the real box art
-      x.save(); x.beginPath(); x.rect(pw + sp, 0, W - pw - sp, H); x.clip(); cover(pw + sp, 0, W - pw - sp, H); x.restore();
+      var x = cv.getContext('2d'), F = '"Segoe UI","Helvetica Neue",Arial,sans-serif';
+      function cover(im, dx, dy, dw, dh) { var s = Math.max(dw / im.naturalWidth, dh / im.naturalHeight), w = im.naturalWidth * s, h = im.naturalHeight * s; x.drawImage(im, dx + (dw - w) / 2, dy + (dh - h) / 2, w, h); }
+      function wrapText(t, maxW, maxLines) {
+        var words = String(t || '').split(/\s+/), lines = [], line = '';
+        words.forEach(function (w) { var tt = line ? line + ' ' + w : w; if (x.measureText(tt).width > maxW && line) { lines.push(line); line = w; } else line = tt; });
+        if (line) lines.push(line);
+        if (lines.length > maxLines) { lines = lines.slice(0, maxLines); lines[maxLines - 1] = lines[maxLines - 1].replace(/\s*\S*$/, '') + '…'; }
+        return lines;
+      }
+      // the art's main colour, used as the accent like real covers do
+      var t1 = document.createElement('canvas'); t1.width = t1.height = 1; var tx = t1.getContext('2d'); tx.drawImage(img, 0, 0, 1, 1);
+      var px = tx.getImageData(0, 0, 1, 1).data, mx = Math.max(px[0], px[1], px[2]) || 1, boost = Math.min(2.2, 200 / mx);
+      var acc = 'rgb(' + [px[0], px[1], px[2]].map(function (v) { return Math.min(255, Math.round(v * boost)); }).join(',') + ')';
+      var region = extra.region || '', code = /japan|korea|asia/i.test(region) ? 'NTSC-J' : /usa|north america|canada/i.test(region) ? 'NTSC U/C' : region ? 'PAL' : '';
+
+      // ---- background: black case insert
+      x.fillStyle = '#060607'; x.fillRect(0, 0, W, H);
+
+      // ---- BACK
+      var m = Math.round(pw * 0.06), topBar = Math.round(H * 0.07);
+      // header strip
+      x.fillStyle = '#000'; x.fillRect(0, 0, pw, topBar);
+      x.fillStyle = '#fff'; x.textBaseline = 'middle'; x.textAlign = 'left';
+      x.font = '300 ' + Math.round(topBar * 0.42) + 'px ' + F; x.fillText('PlayStation 2', m, topBar / 2);
+      if (code) { x.textAlign = 'right'; x.font = '700 ' + Math.round(topBar * 0.28) + 'px ' + F; x.fillText(code, pw - m, topBar / 2); }
+      x.fillStyle = acc; x.fillRect(0, topBar, pw, Math.max(4, Math.round(H * 0.004)));
+      // hero picture: first screenshot, or the cover art blurred
+      var heroY = topBar + Math.round(H * 0.006), heroH = Math.round(H * 0.30);
+      x.save(); x.beginPath(); x.rect(0, heroY, pw, heroH); x.clip();
+      if (shots[0]) cover(shots[0], 0, heroY, pw, heroH);
+      else { try { x.filter = 'blur(' + Math.round(W / 120) + 'px) brightness(.75)'; } catch (e) { } cover(img, -pw * 0.05, heroY - heroH * 0.1, pw * 1.1, heroH * 1.2); x.filter = 'none'; }
+      var gr = x.createLinearGradient(0, heroY + heroH * 0.55, 0, heroY + heroH); gr.addColorStop(0, 'rgba(6,6,7,0)'); gr.addColorStop(1, 'rgba(6,6,7,1)');
+      x.fillStyle = gr; x.fillRect(0, heroY, pw, heroH); x.restore();
+      // title
+      var y = heroY + heroH + Math.round(H * 0.01);
+      x.textAlign = 'left'; x.textBaseline = 'top'; x.fillStyle = '#fff';
+      var ts = Math.round(pw * 0.065); x.font = '800 ' + ts + 'px ' + F;
+      wrapText(String(title || '').toUpperCase(), pw - 2 * m, 2).forEach(function (l) { x.fillText(l, m, y); y += ts * 1.12; });
+      x.fillStyle = acc; x.fillRect(m, y + ts * 0.15, pw * 0.18, Math.max(4, Math.round(H * 0.004))); y += ts * 0.6;
+      // blurb from Wikipedia
+      if (extra.desc) {
+        var fs = Math.round(pw * 0.03); x.font = '400 ' + fs + 'px ' + F; x.fillStyle = '#e6e6e6';
+        wrapText(extra.desc, pw - 2 * m, 7).forEach(function (l) { x.fillText(l, m, y); y += fs * 1.4; });
+        y += fs * 0.6;
+      }
+      // screenshot strip
+      var strip = shots.slice(shots.length > 1 ? 1 : 0, 3);
+      if (strip.length) {
+        var bottomBar = Math.round(H * 0.13), gap = Math.round(pw * 0.025), avail = H - bottomBar - y - m * 0.6;
+        var sw = (pw - 2 * m - gap * (strip.length - 1)) / strip.length, sh = Math.min(avail, sw * 0.75);
+        if (sh > H * 0.08) strip.forEach(function (im, i) {
+          var sx = m + i * (sw + gap); x.fillStyle = '#fff'; x.fillRect(sx - 3, y - 3, sw + 6, sh + 6);
+          x.save(); x.beginPath(); x.rect(sx, y, sw, sh); x.clip(); cover(im, sx, y, sw, sh); x.restore();
+        });
+      }
+      // bottom info band
+      var bb = Math.round(H * 0.11), by = H - bb;
+      x.fillStyle = '#141416'; x.fillRect(0, by, pw, bb);
+      x.fillStyle = acc; x.fillRect(0, by, pw, Math.max(3, Math.round(H * 0.003)));
+      var facts = [extra.dev, extra.pub && extra.pub !== extra.dev ? extra.pub : '', extra.year, extra.genre].filter(Boolean).join('  ·  ');
+      x.fillStyle = '#cfcfcf'; x.textBaseline = 'middle'; x.textAlign = 'left';
+      x.font = '600 ' + Math.round(bb * 0.16) + 'px ' + F; x.fillText(facts || String(title || ''), m, by + bb * 0.35, pw * 0.62);
+      x.font = '400 ' + Math.round(bb * 0.13) + 'px ' + F; x.fillStyle = '#9a9a9a';
+      x.fillText('DVD-ROM' + (code ? '  ·  ' + code : ''), m, by + bb * 0.68, pw * 0.62);
+      // white panel where the barcode sits on real boxes
+      x.fillStyle = '#fff'; var bw = pw * 0.22, bh = bb * 0.62; x.fillRect(pw - m - bw, by + (bb - bh) / 2, bw, bh);
+
+      // ---- SPINE (black, like PS2 cases)
+      x.fillStyle = '#000'; x.fillRect(pw, 0, sp, H);
+      x.save(); x.translate(pw + sp / 2, H * 0.015); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'top';
+      x.font = '800 ' + Math.round(sp * 0.42) + 'px ' + F; x.fillText('PS2', 0, 0); x.restore();
+      x.fillStyle = acc; x.fillRect(pw + sp * 0.18, H * 0.07, sp * 0.64, Math.max(3, Math.round(H * 0.003)));
+      x.save(); x.translate(pw + sp / 2, H * 0.09); x.rotate(Math.PI / 2); x.fillStyle = '#fff'; x.textAlign = 'left'; x.textBaseline = 'middle';
+      var ss = Math.round(sp * 0.46); x.font = '800 ' + ss + 'px ' + F;
+      var st = String(title || '').toUpperCase(); while (x.measureText(st).width > H * 0.72 && st.length > 4) st = st.slice(0, -2);
+      if (st !== String(title || '').toUpperCase()) st = st.replace(/\s*\S?$/, '') + '…';
+      x.fillText(st, 0, 0); x.restore();
+      // a small piece of the cover art at the bottom of the spine
+      var tb = sp * 0.8; x.save(); x.beginPath(); x.rect(pw + (sp - tb) / 2, H - tb - H * 0.025, tb, tb); x.clip();
+      cover(img, pw + (sp - tb) / 2, H - tb - H * 0.025, tb, tb); x.restore();
+
+      // ---- FRONT: the real box art
+      x.save(); x.beginPath(); x.rect(pw + sp, 0, W - pw - sp, H); x.clip(); cover(img, pw + sp, 0, W - pw - sp, H); x.restore();
       return new Promise(function (r) { cv.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.93); });
     });
   }

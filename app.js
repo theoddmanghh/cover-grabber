@@ -322,6 +322,9 @@
     ui.status = el('div', { class: 'status' });
     ui.grid = el('div', { class: 'grid' });
     ui.more = el('button', { class: 'more', text: 'Show more', onclick: function () { state.shown += 240; render(); } });
+    if ('IntersectionObserver' in window) new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting && ui.more.style.display !== 'none') { state.shown += 240; render(); }
+    }, { rootMargin: '800px' }).observe(ui.more);
     ui.toast = el('div', { class: 'toast' });
     ui.panel = el('div', { class: 'panel hidden' });
     ui.offToggle = el('label', { class: 'offtoggle' }, [
@@ -1040,7 +1043,7 @@
   function lrCover(g, name) {
     name = name || g.lr; var u = lrUrl(g.p, name);
     var tags = (String(name).match(/\(([^)]*)\)/g) || []).map(function (s) { return s.slice(1, -1); }).join(' · ');
-    return { img: u, direct: u, label: (tags ? tags + ' · ' : '') + 'Front art · full cover built on print', lr: true };
+    return { img: u, direct: u, label: (tags ? tags + ' · ' : '') + 'Front art · full cover built on print', lr: true, hideIfMissing: true };
   }
   // 5) PlayStation DataCenter (psxdatacenter.com): the full PS2 library for USA, Europe and Japan, with
   //    300 dpi scans of the whole cover (back · spine · front, 3225 × 2155 px = a DVD wrap) for each version.
@@ -1188,6 +1191,26 @@
     }).filter(Boolean);
   }
   // every country/version libretro has for this game, like The Cover Project's rows
+  // What a built cover needs besides the front: real screenshots (libretro), the blurb and facts (Wikipedia), the region.
+  async function blobUrl(u) {
+    try { var r = await tfetch(u, 20000); if (r.ok) return URL.createObjectURL(await r.blob()); } catch (e) { }
+    try { return URL.createObjectURL((await fetchCoverObj({ direct: u, url: u })).blob); } catch (e) { return null; }
+  }
+  async function wrapExtras(g, c) {
+    var ex = { region: String(c && c.label || '').split(' · ')[0] };
+    var tm = function (p) { return Promise.race([p, new Promise(function (r) { setTimeout(function () { r(null); }, 9000); })]); };
+    var res = await Promise.all([tm(wikiFor(g).catch(function () { return null; })), tm(lrFind(g).catch(function () { return null; }))]);
+    var w = res[0], m = res[1];
+    if (w) {
+      var t = String(w.text || ''); ex.desc = t.length > 420 ? t.slice(0, 420).replace(/\s+\S*$/, '') + '…' : t;
+      ex.year = w.year; ex.dev = (w.dev || [])[0]; ex.pub = (w.pub || [])[0]; ex.genre = (w.genre || [])[0];
+    }
+    if (m) ex.shots = (await Promise.all([m.snap, m.title].filter(Boolean).map(blobUrl))).filter(Boolean);
+    return ex;
+  }
+  async function builtWrap(c, g, blob) {
+    return window.__cgPrint.wrap(URL.createObjectURL(blob), g.p, g.t, await wrapExtras(g, c));
+  }
   async function lbWrap(c, g) {
     var urls = {};
     async function get(u) {
@@ -1598,7 +1621,7 @@
           (c.lr || c.lb) ? el('button', { class: 'ghost', text: '🎨 Edit full cover', onclick: async function (e) {
             var b = e.currentTarget; b.textContent = 'Building…';
             try {
-              var w = c.lb ? await lbWrap(c, g) : await window.__cgPrint.wrap(URL.createObjectURL((await fetchCoverObj(c)).blob), g.p, g.t);
+              var w = c.lb ? await lbWrap(c, g) : await builtWrap(c, g, (await fetchCoverObj(c)).blob);
               closePanel(); window.__cgDesigner.openWrap(w, g.p, g.t);
             } catch (err) { b.textContent = '🎨 Edit full cover'; toast('Could not open: ' + err.message); }
           } }) : null,
@@ -1620,7 +1643,7 @@
                 if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
                 var src = f.blob ? URL.createObjectURL(f.blob) : null;
                 if (c.lb) { b.textContent = 'Building full cover…'; src = await lbWrap(c, g); }
-                else if (c.lr) { b.textContent = 'Building full cover…'; src = await window.__cgPrint.wrap(src, g.p, g.t); }
+                else if (c.lr) { b.textContent = 'Building full cover…'; src = await builtWrap(c, g, f.blob); }
                 window.__cgPrint.dialog(src, { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
               } catch (err) { toast('Could not print: ' + err.message); }
               b.disabled = false; b.textContent = '🖨 Print';
@@ -2142,7 +2165,6 @@
     '.big:hover{filter:brightness(1.07)}.big:active,.ghost:active,.chip:active{transform:scale(.97)}.x:hover{color:var(--tx)}',
     '.panel{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:cgfade .16s ease-out}.panel.panel{padding:3vh 3vw}.panel .box{border-radius:20px;animation:cgpop .2s cubic-bezier(.2,.9,.3,1.2);width:100%;max-width:1900px;height:100%;max-height:100%}',
     '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fill,minmax(230px,1fr));align-items:start}.panel .cover{min-width:0;overflow:hidden}.panel .cover button{min-width:0;max-width:100%;white-space:normal}.panel .cover .cbtns{display:flex;flex-wrap:wrap;gap:6px}.panel .cover .cbtns .big{flex:1 1 0;padding-left:8px;padding-right:8px}.panel .cover img{width:100%;height:220px;max-height:none;object-fit:contain;background:var(--bg3)}',
-    '.panel .cover:only-child{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-auto-rows:min-content;column-gap:18px;row-gap:10px;align-items:start}',
     '.panel .cover:only-child>:first-child{grid-row:1/span 8}.panel .cover:only-child>img{max-height:calc(100vh - 290px);height:auto}.gnote{min-height:calc(100% - 30px)}.gpane:has(.gnote){display:flex;flex-direction:column}.gpane .gnote{flex:1}',
     '.cover{border-radius:14px}.cover:hover{border-color:var(--o3a3548,#3a3548);box-shadow:0 10px 24px #0005}.cover img{border-radius:8px}',
     '@keyframes cgfade{from{opacity:0}to{opacity:1}}@keyframes cgpop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}',
