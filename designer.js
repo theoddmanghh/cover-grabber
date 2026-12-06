@@ -14,6 +14,7 @@
     { key: '3ds',     name: '3DS case',              hint: 'Nintendo 3DS (approx.)',               w: 259, h: 125, spine: 11, top: true },
     { key: 'ds',      name: 'DS case',               hint: 'Nintendo DS / DS Lite (approx.)',      w: 259, h: 125, spine: 13, top: true },
     { key: 'switch',  name: 'Switch case',           hint: 'Nintendo Switch (approx.)',            w: 215, h: 166, spine: 11, top: true },
+    { key: 'wiiu',    name: 'Wii U case',            hint: 'Nintendo Wii U (approx.)',             w: 272, h: 170, spine: 14, top: true },
     { key: 'uhd',     name: '4K UHD case',           hint: 'Black 4K Blu-ray case',                w: 270, h: 148, spine: 13, top: true },
     { key: 'dvdslim', name: 'Slim DVD case (7 mm)',  hint: 'Thin DVD case',                        w: 266, h: 183, spine: 7 },
     { key: 'dvdthick',name: 'Thick DVD case (22 mm)',hint: 'Multi-disc DVD case',                  w: 281, h: 183, spine: 22 },
@@ -28,9 +29,19 @@
   /* ---------- printing at real size ----------
      The cover is laid out in millimetres on a print-only page (A4/Letter, landscape for wide covers),
      so with Scale = 100% / Actual size it comes out exactly the size of the case insert. */
-  var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', ps2: 'dvd', xbox: 'dvd', wiiu: 'bluray', xone: 'bluray', xsx: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray',
+  var CONSOLE_CASE = { wii: 'dvd', x360: 'dvd', gc: 'dvd', ps2: 'dvd', xbox: 'dvd', wiiu: 'wiiu', xone: 'bluray', xsx: 'bluray', ps3: 'bluray', ps4: 'bluray', ps5: 'bluray',
     '3ds': '3ds', ds: 'ds', sw: 'switch', sw2: 'switch', ps1: 'jewel', sat: 'jewel', dc: 'jewel', scd: 'jewel', '3do': 'jewel', cdi: 'jewel', pc: 'dvd' };
   var PRINT_CASES = CASES.filter(function (c) { return c.key !== 'square'; });
+  // Which consoles use each case, built from the same table printing uses, so the two never disagree.
+  var CONSOLE_NAMES = { wii: 'Wii', x360: 'Xbox 360', gc: 'GameCube', ps2: 'PS2', xbox: 'Xbox', pc: 'PC', wiiu: 'Wii U', xone: 'Xbox One', xsx: 'Series X|S',
+    ps3: 'PS3', ps4: 'PS4', ps5: 'PS5', '3ds': '3DS', ds: 'DS', sw: 'Switch', sw2: 'Switch 2', ps1: 'PS1', sat: 'Saturn', dc: 'Dreamcast', scd: 'Sega CD', '3do': '3DO', cdi: 'CD-i' };
+  function consolesFor(caseKey) {
+    var out = [];
+    for (var k in CONSOLE_CASE) if (CONSOLE_CASE[k] === caseKey && CONSOLE_NAMES[k]) out.push({ key: k, name: CONSOLE_NAMES[k] });
+    return out;
+  }
+  function consoleColor(k) { try { return window.__cgLib ? window.__cgLib.color(k) : '#555'; } catch (e) { return '#555'; } }
+  function usesText(c) { var u = consolesFor(c.key); return u.length ? u.map(function (x) { return x.name; }).join(', ') : ''; }
   // Pick the case whose shape is closest to the picture (stops wide covers printing on the wrong size).
   function caseForImage(ratio, preferKey) {
     var pref = CASES.find(function (c) { return c.key === preferKey; });
@@ -80,7 +91,7 @@
     if (!opts.fixed) {
       var lab = document.createElement('div'); lab.textContent = 'Case size'; lab.style.margin = '0 0 4px'; box.appendChild(lab);
       sel = document.createElement('select');
-      PRINT_CASES.forEach(function (c) { var o = document.createElement('option'); o.value = c.key; o.textContent = c.name + ' — ' + c.w + '×' + c.h + ' mm'; sel.appendChild(o); });
+      PRINT_CASES.forEach(function (c) { var o = document.createElement('option'); o.value = c.key; o.textContent = c.name + (usesText(c) ? ' (' + usesText(c) + ')' : '') + ' — ' + c.w + '×' + c.h + ' mm'; sel.appendChild(o); });
       box.appendChild(sel);
       var pick = function (k) { var c = CASES.find(function (x) { return x.key === k; }) || CASES[0]; sel.value = c.key; cur = { w: c.w, h: c.h, key: c.key }; show(); };
       pick(opts.caseKey || 'dvd');
@@ -584,7 +595,7 @@
     // case picker: top choices + search
     D.caseLabel = el('div', { class: 'dz-current' });
     D.caseList = el('div', { class: 'dz-list' });
-    D.caseSearch = el('input', { type: 'search', placeholder: 'Search cases… (blu-ray, slim, jewel…)', oninput: renderCases });
+    D.caseSearch = el('input', { type: 'search', placeholder: 'Search cases or consoles… (blu-ray, PS2, 3DS…)', oninput: renderCases });
     D.frontChk = el('input', { type: 'checkbox', onchange: function (e) { D.frontOnly = e.target.checked; resizeCanvas(); draw(); } });
 
     D.looks = el('div', { class: 'dz-looks' });
@@ -724,17 +735,19 @@
 
   function renderCases() {
     var q = (D.caseSearch.value || '').toLowerCase().trim();
-    var list = q ? CASES.filter(function (c) { return (c.name + ' ' + c.hint).toLowerCase().indexOf(q) >= 0; }) : CASES.filter(function (c) { return c.top; });
+    var list = q ? CASES.filter(function (c) { return (c.name + ' ' + c.hint + ' ' + usesText(c)).toLowerCase().indexOf(q) >= 0; }) : CASES.filter(function (c) { return c.top; });
     D.caseList.innerHTML = '';
     list.slice(0, 8).forEach(function (c) {
       D.caseList.appendChild(el('button', { class: 'dz-case' + (c.key === D.caseKey ? ' on' : ''), onclick: function () {
         D.caseKey = c.key; D.caseSearch.value = ''; renderCases(); resizeCanvas(); draw();
-      } }, [el('b', { text: c.name }), el('span', { text: c.hint })]));
+      } }, [el('b', { text: c.name }), consolesFor(c.key).length
+        ? el('span', { class: 'dz-uses' }, consolesFor(c.key).map(function (u) { return el('i', { style: '--cc:' + consoleColor(u.key), text: u.name }); }))
+        : el('span', { text: c.hint })]));
     });
     if (!list.length) D.caseList.appendChild(el('div', { class: 'dz-hint', text: 'No case matches that.' }));
     if (!q) D.caseList.appendChild(el('div', { class: 'dz-hint', text: '+ ' + (CASES.length - list.length) + ' more — search to find them' }));
     var c = caseOf(D.caseKey);
-    D.caseLabel.textContent = 'Selected: ' + c.name;
+    D.caseLabel.textContent = 'Selected: ' + c.name + (usesText(c) ? ' (' + usesText(c) + ')' : '');
     D.frontChk.disabled = !!c.frontOnly;
   }
 
@@ -1905,6 +1918,7 @@
     '.dz-list{display:flex;flex-direction:column;gap:5px;margin-top:8px}',
     '.dz-case{display:flex;flex-direction:column;align-items:flex-start;text-align:left;background:#24202f;border:1px solid #34303f;border-radius:9px;padding:7px 10px;color:#f2f0f7;cursor:pointer}',
     '.dz-case span{font-size:11px;color:#9d97ad}',
+    '.dz-uses{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.dz-uses i{font-style:normal;font-size:10px;font-weight:700;padding:1px 6px;border-radius:5px;color:#fff;background:var(--cc,#555);text-shadow:0 1px 1px #0006}',
     '.dz-case.on{border-color:#ffd23f;background:#2f2a1a}',
     '.dz-looks{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:10px}',
     '.dz-look{display:flex;align-items:center;gap:6px;background:#24202f;border:1px solid #34303f;border-radius:8px;padding:6px 8px;color:#f2f0f7;cursor:pointer;font-size:12px;font-weight:600}',
@@ -1972,7 +1986,7 @@
       '.dz[data-tab=case] .dz-grp[data-tab=case],.dz[data-tab=look] .dz-grp[data-tab=look],.dz[data-tab=logos] .dz-grp[data-tab=logos],.dz[data-tab=extras] .dz-grp[data-tab=extras]{display:block}' +
       '.dz-grp h4:first-child{margin-top:2px}' +
       '.dz-looks{grid-template-columns:1fr 1fr 1fr}.dz-look{padding:7px 6px;font-size:11.5px}' +
-      '.dz-list{flex-direction:row;flex-wrap:wrap}.dz-case{flex:1 1 45%;padding:6px 8px}.dz-case span{display:none}' +
+      '.dz-list{flex-direction:row;flex-wrap:wrap}.dz-case{flex:1 1 45%;padding:6px 8px}.dz-case span:not(.dz-uses){display:none}' +
       '.dz-row .dz-btn.wide{width:100%}.dz-btn{padding:8px 10px;font-size:12.5px}' +
       '.dz-pgrid{grid-template-columns:repeat(3,1fr)}.dz-piece img{height:54px}' +
       '.dz-logos{grid-template-columns:repeat(4,1fr)}.dz-logo{height:54px}' +

@@ -10,6 +10,8 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - **Disc label:** covers now fill the whole round disc instead of sitting small in the middle.
 - New **⤢ Fill whole / front / back / spine** buttons for any picture. Move or resize a picture by hand and it stays exactly where you put it.
 - Fixed pictures getting squashed when changing case.
+- **Each case now shows which consoles use it**, with coloured console tags (e.g. *DVD case: Wii, Xbox 360, GameCube, PS2, Xbox*). They show in the cover maker and in the print window, and you can search cases by console name.
+- New **Wii U case** size (Wii U boxes are taller than Blu-ray ones). Wii U covers now print and design at the right size.
 
 ## 1.7.0
 **Cover previews and styles** 🎨
