@@ -2,6 +2,12 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.7.0
+**Cover previews and styles** 🎨
+- **Cover pictures on the game cards.** See the cover before you open it. Pictures load only for the cards on screen, a few at a time, and are remembered, so it stays quick and gentle on The Cover Project. Saved-offline games show their saved cover. Can be turned off in 🎨 Style.
+- **🎨 Styles:** 9 looks to pick from: *Classic, Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy* and *Sunset*. Your choice is remembered.
+- Removed the 🎲 Random button.
+
 ## 1.6.0
 **Tons more consoles** 🎮
 - New **➕ More consoles** menu, grouped by maker: NES, SNES, N64, GameCube, Wii U, Switch, Switch 2, Game Boy / Color / Advance, Virtual Boy, PS1, PS2, PSP, PS Vita, original Xbox, Xbox Series X|S, Master System, Genesis / Mega Drive, Sega CD, 32X, Saturn, Dreamcast, Game Gear, TurboGrafx-16, Neo Geo, Neo Geo Pocket, 3DO, Atari 2600 / 5200 / 7800 / Jaguar / Lynx, ColecoVision, Intellivision, CD-i and PC.
