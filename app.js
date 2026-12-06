@@ -262,7 +262,7 @@
   }
 
   /* ---------- UI ---------- */
-  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
+  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
   var APP_VERSION = '1.8.0';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
@@ -496,7 +496,7 @@
     if (ui.hero) {
       var fam = FAMILIES.find(function (f) { return f.keys.indexOf(k) >= 0; });
       ui.hero.style.setProperty('--hc', p ? p.color : k === 'col' ? '#5ad17a' : 'var(--ac)');
-      ui.heroKicker.textContent = state.query ? 'Search' : p ? (fam ? fam.name : 'Console') : 'Library';
+      ui.heroKicker.textContent = state.query ? 'Search' : p ? (fam ? fam.name : 'Console') + (state.srcLr[k] ? ' · box art from libretro thumbnails' : '') : 'Library';
       ui.heroMark.textContent = state.query ? '⌕' : p ? (SHORT[k] || p.label) : k === 'fav' ? '★' : k === 'col' ? '📚' : '🎮';
     }
     ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : k === 'all' ? 'All games' : k === 'fav' ? 'Favourites' : k === 'col' ? 'My games' : (p ? p.label : '');
@@ -527,7 +527,7 @@
     if (ex.length) { setExtras(ex); cachePut('extraPlats', ex); }
     else { var ce = await cacheGet('extraPlats'); if (ce && ce.length) setExtras(ce); }
     buildChips();
-    var missing = PLATFORMS.filter(function (p) { return !map[p.key]; }).map(function (p) { return p.label; });
+    var missing = PLATFORMS.filter(function (p) { return !map[p.key] && !LR[p.key]; }).map(function (p) { return p.label; });
     if (missing.length) toast('Could not find: ' + missing.join(', ') + ' on the site right now.');
   }
 
@@ -571,6 +571,15 @@
     return loadingP[k];
   }
   async function loadGames2(k) {
+    await loadGames3(k);
+    if (!OFFLINE && (!state.games[k] || !state.games[k].length) && LR[k]) {
+      try {
+        var lr = await lrGames(k);
+        if (lr.length) { state.games[k] = lr; state.srcLr[k] = true; }
+      } catch (e) { }
+    }
+  }
+  async function loadGames3(k) {
     var cached = await cacheGet('games_' + k);
     if (OFFLINE) {
       var list = cached && cached.list ? cached.list.slice() : [];
@@ -659,6 +668,7 @@
       ui.bulk.classList.remove('hidden');
     } else ui.bulk.classList.add('hidden');
     renderRecent(); renderColBar(); updateViewTitle();
+    if (state.srcLr[state.platform] && ui.status) ui.status.textContent += ' · The Cover Project has no covers for this console, so these are front box arts from the libretro thumbnails project';
     ui.grid.classList.toggle('pics', !!(state.pics && (state.platform === 'fav' || state.platform === 'col')));
     if (!list.length) {
       if (state.platform === 'col') {
@@ -729,6 +739,7 @@
     else thumbSrc(src).then(function (s) { if (s) im.src = s; else holder.classList.add('none'); }, function () { holder.classList.add('none'); });
   }
   async function pvFetch(g) {
+    if (g.lr) return lrUrl(g.p, g.lr);
     var k = pvKey(g);
     if (k in pvMem && !OFFLINE) return pvMem[k];
     var off = offlineGame(g);
@@ -964,6 +975,30 @@
     return { name: hits[0], box: base + 'Named_Boxarts/' + f, title: base + 'Named_Titles/' + f, snap: base + 'Named_Snaps/' + f, page: 'https://github.com/libretro-thumbnails/' + LR[g.p] };
   }
 
+  // Game lists from libretro for consoles The Cover Project doesn't have (front box art only)
+  function lrRank(n) { var r = REGION_PREF.findIndex(function (x) { return x.test(n); }); return r < 0 ? 99 : r; }
+  function lrPretty(n) {
+    var t = String(n).replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, '').trim();
+    t = t.replace(/^(.*?), (The|A|An)( - |$)/, '$2 $1$3');
+    return t.replace(/ - /g, ': ').replace(/\s+/g, ' ').trim();
+  }
+  function lrUrl(k, name, folder) {
+    return 'https://raw.githubusercontent.com/libretro-thumbnails/' + LR[k] + '/master/' + (folder || 'Named_Boxarts') + '/' + encodeURIComponent(name).replace(/%2F/g, '/') + '.png';
+  }
+  async function lrGames(k) {
+    var names = await lrNames(k); if (!names || !names.length) return [];
+    var best = {};
+    names.forEach(function (n) {
+      if (/\((Beta|Proto|Demo|Sample|Kiosk|Program|Pirate|Unl|Aftermarket)/i.test(n)) return;
+      var key = looseName(n); if (!key) return;
+      var cur = best[key];
+      if (!cur || lrRank(n) < lrRank(cur) || (lrRank(n) === lrRank(cur) && n.length < cur.length)) best[key] = n;
+    });
+    return Object.keys(best).map(function (key) { return { id: 'lr-' + key.replace(/ /g, '-'), t: lrPretty(best[key]), p: k, lr: best[key] }; })
+      .sort(function (x, y) { return x.t.localeCompare(y.t); });
+  }
+  function lrCover(g) { var u = lrUrl(g.p, g.lr); return { img: u, direct: u, label: 'Front box art (libretro)', lr: true }; }
+
   // 2) Wikipedia + Wikidata: description, year, developer, publisher, genre
   async function wikiFor(g) {
     return cached('wk_' + gkey(g), 30, async function () {
@@ -1101,7 +1136,7 @@
           for (var i = 0; i < state.queue.length; i++) {
             var q = state.queue[i]; go.textContent = 'Getting ' + (i + 1) + ' / ' + state.queue.length + '…';
             var f = await fetchCoverObj(q.c); if (f.ext === 'pdf') { toast(q.label + ' is a PDF cover, skipped'); continue; }
-            items.push({ src: URL.createObjectURL(f.blob), consoleKey: q.g.p, title: q.label });
+            items.push({ src: URL.createObjectURL(f.blob), consoleKey: q.g.p, title: q.label, isFront: !!q.c.lr });
           }
           go.textContent = 'Making the PDF…';
           var pages = await window.__cgPrint.sheet(items, { title: 'Print sheet ' + new Date().toISOString().slice(0, 10), frontsOnly: !!state.queueFronts });
@@ -1302,10 +1337,11 @@
 
     foot.append(
       el('button', { class: 'big', text: '🎨 Use this game in the cover maker', onclick: function () { closePanel(); window.__cgDesigner.openWithGame(g); } }),
-      el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
+      g.lr ? el('button', { class: 'ghost', text: 'Box art from libretro thumbnails ↗', onclick: function () { openExternal('https://github.com/libretro-thumbnails/' + LR[g.p]); } })
+        : el('button', { class: 'ghost', text: 'View on The Cover Project', onclick: function () { openExternal(SITE + '/view.php?game_id=' + g.id); } }));
 
     try {
-      var main = await getMainCovers(g.id);
+      var main = g.lr ? { covers: [lrCover(g)], alt: [] } : await getMainCovers(g.id);
       var covers = main.covers.slice();
       body.innerHTML = '';
       if (!covers.length && !main.alt.length) {
@@ -1326,7 +1362,7 @@
         offBtn.textContent = ok ? '✓ Saved for offline' : 'Could not save';
         offBtn.disabled = false; render();
       } });
-      actions.appendChild(offBtn);
+      if (!g.lr) actions.appendChild(offBtn);
       body.appendChild(actions);
       var wrap = el('div', { class: 'cwrap' });
       body.appendChild(wrap);
@@ -1360,7 +1396,7 @@
                 if (!window.__cgPrint) throw new Error('printing is not available here');
                 var f = await fetchCoverObj(c);
                 if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
-                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
+                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, srcIsFront: !!c.lr, onPrinted: function () { markPrinted(g); } });
               } catch (err) { toast('Could not print: ' + err.message); }
               b.disabled = false; b.textContent = '🖨 Print';
             } }),
@@ -1725,7 +1761,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
-    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });

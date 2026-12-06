@@ -75,7 +75,7 @@
     var sel = null, sz = document.createElement('div'); sz.className = 'sz';
     var cur = { w: opts.wmm, h: opts.hmm, key: opts.caseKey };
     var adj = 100; try { adj = parseFloat(localStorage.getItem('cg_print_scale')) || 100; } catch (e) { }
-    var frontOnly = false;
+    var frontOnly = !!opts.srcIsFront;
     function spineOf() { var c = CASES.find(function (x) { return x.key === cur.key; }); return c && !c.frontOnly ? c.spine : 0; }
     function outSize() {
       var w = cur.w, h = cur.h, sp = spineOf();
@@ -96,12 +96,13 @@
       var pick = function (k) { var c = CASES.find(function (x) { return x.key === k; }) || CASES[0]; sel.value = c.key; cur = { w: c.w, h: c.h, key: c.key }; show(); };
       pick(opts.caseKey || 'dvd');
       sel.onchange = function () { pick(sel.value); };
-      pv.onload = function () { if (pv.naturalWidth) pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); };
+      pv.onload = function () { if (pv.naturalWidth && !opts.srcIsFront) pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); };
     } else show();
     box.appendChild(sz);
     foRow = document.createElement('label'); foRow.className = 'ck';
     var fo = document.createElement('input'); fo.type = 'checkbox'; foRow.appendChild(fo); foRow.appendChild(document.createTextNode('Front only (no spine or back)'));
     fo.onchange = function () { frontOnly = fo.checked; show(); };
+    if (opts.srcIsFront) { fo.checked = true; foRow.style.display = 'none'; }
     box.appendChild(foRow);
     var winPrint = typeof window.cgPrintImage === 'function';
     var ownPrint = typeof window.cgPrintPlaced === 'function' && typeof window.cgPrinters === 'function';
@@ -189,7 +190,7 @@
       if (useOwn && own) { own.print(); return; }
       close();
       var o = outSize(), sp = spineOf();
-      printExact(src, o.w, o.h, { frac: (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked, mode: mode })
+      printExact(src, o.w, o.h, { frac: (frontOnly && sp && !opts.srcIsFront) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked, mode: mode })
         .then(function () { if (opts.onPrinted) opts.onPrinted(); })
         .catch(function (e) { toast('Could not print: ' + (e && e.message || e)); });
     };
@@ -264,7 +265,7 @@
         c.save(); c.translate(1 + (q.x + q.w / 2) * k, 1 + (q.y + q.h / 2) * k); if (q.rot) c.rotate(Math.PI / 2);
         var dw = (q.rot ? q.h : q.w) * k, dh = (q.rot ? q.w : q.h) * k;
         if (pv.naturalWidth) {
-          var fr = (frontOnly && spineOf()) ? (cur.w - spineOf()) / 2 / cur.w : 1, sw = pv.naturalWidth * fr;
+          var fr = (frontOnly && spineOf() && !opts.srcIsFront) ? (cur.w - spineOf()) / 2 / cur.w : 1, sw = pv.naturalWidth * fr;
           c.drawImage(pv, pv.naturalWidth - sw, 0, sw, pv.naturalHeight, -dw / 2, -dh / 2, dw, dh);
         } else { c.fillStyle = '#ffd23f'; c.fillRect(-dw / 2, -dh / 2, dw, dh); }
         c.restore();
@@ -334,7 +335,7 @@
       return {
         print: async function () {
           if (!st.page) return toast(st.err || 'Still reading the printer…');
-          var q = place(), sp = spineOf(), fr = (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1;
+          var q = place(), sp = spineOf(), fr = (frontOnly && sp && !opts.srcIsFront) ? (cur.w - sp) / 2 / cur.w : 1;
           lsSet('cg_print_printer', st.name);
           close();
           try {
@@ -545,9 +546,10 @@
     var prepared = [];
     for (var i = 0; i < items.length; i++) {
       var it = items[i], ns = await natSize(it.src);
-      var key = caseForImage(ns.w / ns.h, CONSOLE_CASE[it.consoleKey] || 'dvd'), c = CASES.find(function (x) { return x.key === key; }) || CASES[0];
+      var key = it.isFront ? (CONSOLE_CASE[it.consoleKey] || 'dvd') : caseForImage(ns.w / ns.h, CONSOLE_CASE[it.consoleKey] || 'dvd'), c = CASES.find(function (x) { return x.key === key; }) || CASES[0];
       var frac = 1, w = c.w, h = c.h;
-      if (o.frontsOnly && c.spine && !c.frontOnly) { frac = (c.w - c.spine) / 2 / c.w; w = Math.round((c.w - c.spine) / 2 * 10) / 10; }
+      if (it.isFront && c.spine && !c.frontOnly) w = Math.round((c.w - c.spine) / 2 * 10) / 10;
+      else if (o.frontsOnly && c.spine && !c.frontOnly) { frac = (c.w - c.spine) / 2 / c.w; w = Math.round((c.w - c.spine) / 2 * 10) / 10; }
       prepared.push({ src: it.src, frac: frac, w: w * adj / 100, h: h * adj / 100, title: it.title });
     }
     // try both page orientations and keep whichever needs fewer pages

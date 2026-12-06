@@ -11,7 +11,8 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Linux app won't start ("libwebkit2gtk-4.1" missing).** Install WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0` (Ubuntu/Debian), `sudo dnf install webkit2gtk4.1` (Fedora) or `sudo pacman -S webkit2gtk-4.1` (Arch).
 
 **Using it**
-- **"The Cover Project wants a quick human check".** The site has a security check. Complete it yourself and the app comes straight back. The app never solves it for you.
+- **"The Cover Project wants a quick human check".** The site has a security check. Complete it yourself and the app comes straight back. The app never solves it for you, and it never will. If the site stops using the check, the app simply skips this step.
+- **Some consoles (like PS2) only have front covers.** The Cover Project has no covers for them, so Cover Grabber uses front box art from the libretro thumbnails project. These are fronts only (no spine or back) and lower resolution, so print them at the front size, which the app picks for you.
 - **The first time you open a console it takes a while.** The whole game list is downloaded once and then saved, so it's fast after that.
 - **A cover won't print, copy or open in the cover maker.** Some covers on the site are PDFs, not pictures. Download it and print the PDF at **Actual size / 100%**.
 - **Cover previews take a moment the first time.** Each one is fetched from The Cover Project the first time you hover (or when a card comes into view, if card pictures are on), then remembered. Games with no picture show a 🎮. Hover previews need a mouse, so on phones turn on card pictures in 🎨 Style instead.
