@@ -4,8 +4,9 @@ Newest first. Each version also lists problems that were found in it and fixed l
 
 ## 1.7.0
 **Cover previews and styles** 🎨
-- **Cover pictures on the game cards.** See the cover before you open it. Pictures load only for the cards on screen, a few at a time, and are remembered, so it stays quick and gentle on The Cover Project. Saved-offline games show their saved cover. Can be turned off in 🎨 Style.
-- **🎨 Styles:** 9 looks to pick from: *Classic, Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy* and *Sunset*. Your choice is remembered.
+- **Cover preview on hover.** Hover over any game to see its cover pop up next to it. Nothing on the page moves. Previews are fetched only when you hover and then remembered, so it stays quick and gentle on The Cover Project. Saved-offline games show their saved cover.
+- Optional **cover pictures on the game cards** (**🎨 Style** (bottom of the app) → *Show cover pictures on the game cards*). Off by default, so the layout stays the same.
+- **🎨 Styles:** **Original** (the default, exactly the 1.6.0 look) plus *Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy* and *Sunset*. Your choice is remembered. The app never changes it by itself.
 - Removed the 🎲 Random button.
 
 ## 1.6.0

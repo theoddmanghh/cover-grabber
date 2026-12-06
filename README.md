@@ -33,7 +33,7 @@ Get everything from the [Releases](../../releases) page:
 - Saves to `Downloads\Game Covers\<Console>\Game Name.jpg`
 - Ads and trackers blocked; game lists and previews cached for speed
 - **Print at real size**: the Windows app prints through the normal Windows print window, drawing the cover at its exact size (phones and browsers get an exact-size PDF). Prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
-- **Cover pictures** on every game card, and **9 styles** (Classic, Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy, Sunset)
+- **Cover preview on hover** (optional pictures on every card), and **9 styles**: Original (default), Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy, Sunset
 - **Favourites** ⭐, **recently viewed**, ← / → to flip between games
 - Smarter search ("spiderman" finds *Spider-Man*, `&` = "and"), press Enter to open the top result, `/` to jump to search
 - Click a cover to see it full size, or **copy the picture** to paste anywhere
