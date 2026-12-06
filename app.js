@@ -1014,7 +1014,7 @@
   // Game lists from libretro for consoles The Cover Project doesn't have (front box art only)
   function lrRank(n) { var r = REGION_PREF.findIndex(function (x) { return x.test(n); }); return r < 0 ? 99 : r; }
   function lrPretty(n) {
-    var t = String(n).replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, '').trim();
+    var t = String(n).replace(/\s*\([^)]*\)|\s*\[[^\]]*\]/g, '').replace(/ _ /g, ' & ').trim();
     t = t.replace(/^(.*?), (The|A|An)( - |$)/, '$2 $1$3');
     return t.replace(/ - /g, ': ').replace(/\s+/g, ' ').trim();
   }
@@ -1155,20 +1155,23 @@
   }
   function lbFind(g) {
     var plat = LB_PLAT[g.p]; if (!plat) return Promise.resolve(null);
-    var want = looseName(g.t);
-    return cached('lb_' + g.p + '_' + want, 30, async function () {
-      var html = await getHtml(LB + '/games/results/' + encodeURIComponent(g.t));
-      var ids = [], re = /\/games\/details\/(\d+)/g, m;
-      while ((m = re.exec(html)) && ids.length < 8) if (ids.indexOf(m[1]) < 0) ids.push(m[1]);
-      var fallback = null;
-      for (var i = 0; i < ids.length; i++) {
-        var info = lbParse(await getHtml(LB + '/games/details/' + ids[i]));
-        if (!plat.test(info.plat) || !Object.keys(info.regions).length) continue;
-        var hit = { id: ids[i], title: info.title, regions: info.regions };
-        if (looseName(info.title) === want) return hit;
-        if (!fallback) fallback = hit;
+    var want = pdcKey(g.t);
+    return cached('lb2_' + g.p + '_' + want, 30, async function () {
+      // search results name each game's platform, so only that console's matches are opened
+      var doc = new DOMParser().parseFromString(await getHtml(LB + '/games/results/' + encodeURIComponent(g.t)), 'text/html');
+      var cands = [], seen = {};
+      Array.prototype.forEach.call(doc.querySelectorAll('a[href*="/games/details/"]'), function (a) {
+        var m = /\/games\/details\/(\d+)/.exec(a.getAttribute('href')), txt = (a.textContent || '').replace(/\s+/g, ' ');
+        if (!m || seen[m[1]] || !plat.test(txt)) return; seen[m[1]] = 1;
+        cands.push({ id: m[1], exact: pdcKey(txt.split(plat)[0]) === want || pdcKey(txt).indexOf(want) === 0 });
+      });
+      cands.sort(function (x, y) { return (y.exact ? 1 : 0) - (x.exact ? 1 : 0); });
+      for (var i = 0; i < Math.min(2, cands.length); i++) {
+        var info = lbParse(await getHtml(LB + '/games/details/' + cands[i].id));
+        if (!Object.keys(info.regions).length) continue;
+        if (pdcKey(info.title) === want || cands[i].exact) return { id: cands[i].id, title: info.title, regions: info.regions };
       }
-      return fallback;
+      return null;
     }).catch(function (e) { dlog('LB FAIL', g.t, String(e)); return null; });
   }
   // one real full cover per country that has a front and a back
@@ -1178,7 +1181,8 @@
     Object.keys(hit.regions).forEach(function (r) { if (!anySpine && hit.regions[r].spine) anySpine = hit.regions[r].spine; });
     return Object.keys(hit.regions).map(function (r) {
       var R = hit.regions[r];
-      if (!R.full && !(R.front && R.back)) return null;
+      if (!R.full && !R.front) return null;
+      if (!R.full && !R.back) return { img: R.front, direct: R.front, url: R.front, lr: true, label: r + ' · Front only (full cover built on print)' };
       var parts = R.full ? { full: R.full } : { front: R.front, back: R.back, spine: R.spine || anySpine };
       return { img: R.front || R.full, direct: R.front || R.full, lb: parts, label: r + ' · Full cover (real scans)' + (parts.full || R.spine ? '' : ' · spine made by app') };
     }).filter(Boolean);
@@ -1540,10 +1544,11 @@
 
     try {
       var pc = g.pdc ? await pdcCovers(g) : [];
-      var main = (g.pdc || g.lr) ? { covers: pc.length ? pc : lrCovers(g), alt: [] } : await getMainCovers(g.id);
+      var main = (g.pdc || g.lr) ? { covers: pc.length ? pc : g.lr ? lrCovers(g) : [], alt: [] } : await getMainCovers(g.id);
       var covers = main.covers.slice();
+      var useLb = !!LB_PLAT[g.p] && (g.pdc ? !pc.length : !!g.lr);
       body.innerHTML = '';
-      if (!covers.length && !main.alt.length) {
+      if (!covers.length && !main.alt.length && !useLb) {
         body.appendChild(el('p', { class: 'muted', text: 'No downloadable cover found on this page. Try "View on The Cover Project".' }));
         return;
       }
@@ -1626,12 +1631,12 @@
       }
       covers.forEach(card);
       allBtn.textContent = 'Download all ' + covers.length;
-      if (g.lr && !g.pdc && LB_PLAT[g.p]) {
+      if (useLb) {
         var lbMsg = el('p', { class: 'muted', text: 'Looking for full printable covers (LaunchBox Games Database)…' });
         body.insertBefore(lbMsg, wrap);
         lbFind(g).then(function (hit) {
           var full = lbCovers(hit);
-          if (!full.length) { lbMsg.textContent = 'No full scans found for this game, so Print builds the spine and back from the front art.'; return; }
+          if (!full.length) { lbMsg.textContent = covers.length ? 'No full scans found for this game, so Print builds the spine and back from the front art.' : 'No covers found for this game on PlayStation DataCenter, LaunchBox or libretro.'; return; }
           lbMsg.remove();
           var first = wrap.firstChild;
           full.forEach(function (c) { covers.push(c); card(c, covers.length - 1); wrap.insertBefore(wrap.lastChild, first); });
