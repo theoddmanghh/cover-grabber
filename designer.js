@@ -190,6 +190,7 @@
       close();
       var o = outSize(), sp = spineOf();
       printExact(src, o.w, o.h, { frac: (frontOnly && sp) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked, mode: mode })
+        .then(function () { if (opts.onPrinted) opts.onPrinted(); })
         .catch(function (e) { toast('Could not print: ' + (e && e.message || e)); });
     };
     function buildOwnPrint() {
@@ -339,6 +340,7 @@
           try {
             toast('Sending to ' + st.name + '…');
             await send(src, q.x, q.y, q.w, q.h, q.rot, st.copies, opts.title || 'Game cover', fr);
+            if (opts.onPrinted) opts.onPrinted();
             toast('Sent to the printer ✔ ' + Math.round(q.w * 10) / 10 + ' × ' + Math.round(q.h * 10) / 10 + ' mm' + (q.scale < 0.999 ? ' (shrunk to fit)' : ''));
           } catch (e) { toast('Could not print: ' + (e && e.message || e)); }
         },
@@ -469,6 +471,105 @@
     x.fillText('TOP', W / 2, g + 6 * k); x.fillText('BOTTOM', W / 2, H - g - 3 * k);
     return c.toDataURL('image/png');
   }
+  /* ---------- print sheet: several covers, real sizes, packed onto as few pages as possible ---------- */
+  function natSize(src) { return new Promise(function (r, j) { var i = new Image(); i.onload = function () { r({ w: i.naturalWidth, h: i.naturalHeight }); }; i.onerror = function () { j(new Error('a picture would not load')); }; i.src = src; }); }
+  // shelf packing; covers may be turned 90° to fit. Sizes in mm.
+  function packPages(items, pw, ph, gap) {
+    var pages = [];
+    function tryPlace(pg, it) {
+      var opts = [[it.w, it.h, false], [it.h, it.w, true]];
+      for (var o = 0; o < 2; o++) {
+        var w = opts[o][0], h = opts[o][1];
+        for (var s = 0; s < pg.shelves.length; s++) {
+          var sh = pg.shelves[s];
+          if (h <= sh.h + 0.01 && sh.x + w <= pw + 0.01) { pg.items.push({ it: it, x: sh.x, y: sh.y, w: w, h: h, rot: opts[o][2] }); sh.x += w + gap; return true; }
+        }
+        if (pg.y + h <= ph + 0.01 && w <= pw + 0.01) { pg.shelves.push({ y: pg.y, h: h, x: w + gap }); pg.items.push({ it: it, x: 0, y: pg.y, w: w, h: h, rot: opts[o][2] }); pg.y += h + gap; return true; }
+      }
+      return false;
+    }
+    items.slice().sort(function (a, b) { return Math.max(b.w, b.h) - Math.max(a.w, a.h); }).forEach(function (it) {
+      for (var p = 0; p < pages.length; p++) if (tryPlace(pages[p], it)) return;
+      var np = { shelves: [], items: [], y: 0 }; if (!tryPlace(np, it)) { np.items.push({ it: it, x: 0, y: 0, w: it.w, h: it.h, rot: false, big: true }); np.y = it.h; } pages.push(np);
+    });
+    return pages;
+  }
+  // multi-page PDF writer: each page holds images at exact mm positions (top-left origin)
+  async function pdfPages(pages, P) {
+    var enc = new TextEncoder(), parts = [], offs = [], len = 0, n = 0, k = 72 / 25.4;
+    function push(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
+    function obj(id, body) { offs[id] = len; push(id + ' 0 obj\n'); body(); push('\nendobj\n'); }
+    var ids = { cat: 1, pages: 2 }, next = 3, pageIds = [];
+    var plan = pages.map(function (pg) {
+      var pid = next++, cid = next++, imgs = pg.map(function (x) { return Object.assign({ oid: next++ }, x); });
+      pageIds.push(pid); return { pid: pid, cid: cid, imgs: imgs, W: pg.W, H: pg.H };
+    });
+    push('%PDF-1.4\n');
+    obj(ids.cat, function () { push('<< /Type /Catalog /Pages 2 0 R /ViewerPreferences << /PrintScaling /None >> >>'); });
+    obj(ids.pages, function () { push('<< /Type /Pages /Kids [' + pageIds.map(function (i) { return i + ' 0 R'; }).join(' ') + '] /Count ' + pageIds.length + ' >>'); });
+    for (var p = 0; p < plan.length; p++) {
+      var pl = plan[p], Wp = pl.W * k, Hp = pl.H * k, content = '';
+      pl.imgs.forEach(function (im, i) {
+        var x = im.x * k, w = im.w * k, h = im.h * k, y = Hp - im.y * k - h;
+        content += im.rot ? 'q 0 ' + (-h).toFixed(3) + ' ' + w.toFixed(3) + ' 0 ' + x.toFixed(3) + ' ' + (y + h).toFixed(3) + ' cm /I' + i + ' Do Q\n'
+                          : 'q ' + w.toFixed(3) + ' 0 0 ' + h.toFixed(3) + ' ' + x.toFixed(3) + ' ' + y.toFixed(3) + ' cm /I' + i + ' Do Q\n';
+        content += '0.3 w 0.7 G ' + x.toFixed(2) + ' ' + y.toFixed(2) + ' ' + w.toFixed(2) + ' ' + h.toFixed(2) + ' re S\n';
+      });
+      obj(pl.pid, function () { push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + Wp.toFixed(2) + ' ' + Hp.toFixed(2) + '] /Resources << /XObject << ' + pl.imgs.map(function (im, i) { return '/I' + i + ' ' + im.oid + ' 0 R'; }).join(' ') + ' >> >> /Contents ' + pl.cid + ' 0 R >>'); });
+      obj(pl.cid, function () { push('<< /Length ' + enc.encode(content).length + ' >>\nstream\n' + content + 'endstream'); });
+      for (var j = 0; j < pl.imgs.length; j++) {
+        var im = pl.imgs[j], bytes = new Uint8Array(await im.jpg.blob.arrayBuffer());
+        obj(im.oid, function () { push('<< /Type /XObject /Subtype /Image /Width ' + im.jpg.w + ' /Height ' + im.jpg.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n'); push(bytes); push('\nendstream'); });
+      }
+    }
+    var xref = len, count = next;
+    var x = 'xref\n0 ' + count + '\n0000000000 65535 f \n';
+    for (var i2 = 1; i2 < count; i2++) x += String(offs[i2] || 0).padStart(10, '0') + ' 00000 n \n';
+    push(x); push('trailer\n<< /Size ' + count + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF');
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+  async function deliverPdf(pdf, title, land) {
+    if (typeof window.cgPrintPdf === 'function') return window.cgPrintPdf(title, await b64Of(pdf), land);
+    if (typeof window.cgOpenPdf === 'function') return window.cgOpenPdf(title, await b64Of(pdf));
+    var url = URL.createObjectURL(pdf), win = null;
+    try { win = window.open(url, '_blank'); } catch (e) { }
+    if (!win) { var a = document.createElement('a'); a.setAttribute('data-cg', '1'); a.href = url; a.download = title + '.pdf'; document.body.appendChild(a); a.click(); a.remove(); }
+  }
+  // items: [{src, consoleKey, title}]; o: {frontsOnly, paper, title}. Returns the number of pages.
+  async function printSheet(items, o) {
+    o = o || {};
+    var paper = o.paper || lsGet('cg_paper', '') || (/^en-(US|CA)/.test(navigator.language || '') ? 'letter' : 'a4');
+    try { paper = localStorage.getItem('cg_paper') || paper; } catch (e) { }
+    var P = PAPERS[paper] || PAPERS.a4, margin = 6, gap = 4, adj = 100;
+    try { adj = parseFloat(localStorage.getItem('cg_print_scale')) || 100; } catch (e) { }
+    var prepared = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i], ns = await natSize(it.src);
+      var key = caseForImage(ns.w / ns.h, CONSOLE_CASE[it.consoleKey] || 'dvd'), c = CASES.find(function (x) { return x.key === key; }) || CASES[0];
+      var frac = 1, w = c.w, h = c.h;
+      if (o.frontsOnly && c.spine && !c.frontOnly) { frac = (c.w - c.spine) / 2 / c.w; w = Math.round((c.w - c.spine) / 2 * 10) / 10; }
+      prepared.push({ src: it.src, frac: frac, w: w * adj / 100, h: h * adj / 100, title: it.title });
+    }
+    // try both page orientations and keep whichever needs fewer pages
+    var pwL = P[1] / 72 * 25.4, phL = P[0] / 72 * 25.4;
+    var land = packPages(prepared, pwL - 2 * margin, phL - 2 * margin, gap), port = packPages(prepared, phL - 2 * margin, pwL - 2 * margin, gap);
+    var useLand = land.length <= port.length, packs = useLand ? land : port, PW = useLand ? pwL : phL, PH = useLand ? phL : pwL;
+    var cal = lsGet(pdfCalKey(paper), null), pages = [];
+    for (var p = 0; p < packs.length; p++) {
+      var pk = packs[p], bw = 0, bh = 0;
+      pk.items.forEach(function (x) { bw = Math.max(bw, x.x + x.w); bh = Math.max(bh, x.y + x.h); });
+      var ox = Math.max(margin, (PW - bw) / 2), oy = Math.max(margin, (PH - bh) / 2), W = Math.max(PW, bw + 2 * margin), H = Math.max(PH, bh + 2 * margin), list = [];
+      for (var q = 0; q < pk.items.length; q++) {
+        var x = pk.items[q], jpg = await toJpeg(x.it.src, x.it.frac), px = ox + x.x, py = oy + x.y, w2 = x.w, h2 = x.h;
+        if (cal) { px = (px - cal.ox) / cal.sx; py = (py - cal.oy) / cal.sy; w2 /= cal.sx; h2 /= cal.sy; }
+        list.push({ jpg: jpg, x: px, y: py, w: w2, h: h2, rot: x.rot });
+      }
+      list.W = W; list.H = H; pages.push(list);
+    }
+    var pdf = await pdfPages(pages, P);
+    await deliverPdf(pdf, (o.title || 'Print sheet').replace(/[<>:"\/\\|?*]/g, ''), useLand);
+    return pages.length;
+  }
   function cropFront(src, frac) {
     return new Promise(function (res, rej) {
       var im = new Image();
@@ -495,7 +596,7 @@
       '<text x="50" y="90" font-size="3" text-anchor="middle" fill="#666">Cover Grabber size test</text></g></svg>';
     return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
   }
-  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn };
+  window.__cgPrint = { dialog: printDialog, caseFor: function (consoleKey) { return CONSOLE_CASE[consoleKey] || 'dvd'; }, exact: printExact, pdf: makePdf, place: placeOn, sheet: printSheet, _pack: packPages };
 
   // layout: where the console strip sits on real covers of that console.
   //   right = vertical strip down the right edge of the front (Wii, 3DS, DS)

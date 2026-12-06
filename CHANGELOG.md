@@ -2,6 +2,16 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.0
+**My games, game info from the community, and print sheets** 📚🖼🏃
+- **📚 My games:** mark games as *Owned* or *Wishlist*, set a play status (*Playing, Beaten, 100%, Backlog*) and keep **private notes** per game. Open the new **My games** tab to see them, with a *Show* filter (including **Missing covers**: owned games you haven't printed a cover for), stats per console, and **back up / restore** to a file. Saved only on your device.
+- **Cleaner game window:** a **＋ My games** pill in the header, and tabs for **Covers · About · Notes**. The window now fills most of the screen, and a single cover shows big with its buttons alongside.
+- **📖 About this game:** a short description, release year, developer, publisher and genre, from **Wikipedia** and **Wikidata**.
+- **🖼 Screenshots:** box art, title screen and in-game shots from the **libretro thumbnails** project (the RetroArch community). When The Cover Project has no picture for a card, its libretro box art is shown instead.
+- **🏃 World record:** the current world-record time and runner for the game's main category, from **speedrun.com**.
+- **🖨 Print sheet:** tap **＋** next to Print on any cover to collect several, then print them all as one PDF at real size, with thin cut lines. Covers that fit together share a page, and **Fronts only** puts 2 fronts on each page. Printed covers are ticked off in My games.
+- **More modern feel:** smoother hover and open animations, softer rounded cards and a blurred background behind windows, with the same layout and colours.
+
 ## 1.7.1
 **Cover maker: pictures line up with the case**
 - **Whole cover**, **Front**, **Back** and **Spine** now fill their part of the case exactly, instead of being dropped in at a random size.

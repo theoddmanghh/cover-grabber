@@ -33,6 +33,11 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **DVD-size covers don't fit on US Letter paper.** A DVD wrap is 273 mm tall when turned, and Letter is only 279 mm, so the printer's margins cut it. Use **A4** (or bigger) paper, or **Front only**.
 - **DS, 3DS and Switch case sizes are approximate.** Do a test print first. Covers bigger than the paper get their edges cut off. Use **Front only** or bigger paper.
 
+**Game info (About tab)**
+- **About, Screenshots or World record missing for a game?** These come from Wikipedia, the libretro thumbnails project and speedrun.com, which sometimes name games differently. If a game can't be matched exactly, that section simply hides. Xbox One, PS5 and Switch have no libretro screenshots.
+- **Screenshots stop loading after a lot of browsing.** The screenshot lists come from GitHub, which allows about 60 lookups an hour without an account. Each console's list is saved for a week, so this rarely happens. Wait a bit and it comes back.
+- **My games is saved on this device only.** Use *My games → ⋯ → Back up* to keep a copy or move it to another computer.
+
 **Mac & Linux**
 - Printing opens an exact-size PDF in Preview / your PDF viewer. Print it at **100% / Actual size** (in Preview: *Scale 100%*, not "Scale to fit"). The alignment test and printer shift are Windows-only for now.
 - The Mac and Linux apps are newer and less tested than Windows. Please report anything odd.

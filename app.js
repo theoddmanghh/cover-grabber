@@ -262,8 +262,8 @@
   }
 
   /* ---------- UI ---------- */
-  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], theme: 'original', pics: false };
-  var APP_VERSION = '1.7.1';
+  var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], theme: 'original', pics: false, col: {}, colFilter: 'all', queue: [] };
+  var APP_VERSION = '1.8.0';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -331,6 +331,8 @@
     ui.bulk = el('button', { class: 'ghost sm2 hidden', onclick: bulkSave });
     ui.style = el('button', { class: 'ghost sm2', title: 'Change how the app looks', text: '🎨 Style', onclick: function (e) { e.stopPropagation(); openStyles(); } });
     ui.recent = el('div', { class: 'recent hidden' });
+    ui.queue = el('button', { class: 'ghost sm2 hidden', title: 'Covers waiting to be printed together', onclick: function (e) { e.stopPropagation(); openQueue(); } });
+    ui.colbar = el('div', { class: 'colbar hidden' });
 
     var modeBtn = OFFLINE
       ? el('button', { class: 'ghost', title: 'Reconnect to The Cover Project', onclick: function () { if (native('cgGo')) window.cgGo('online'); else location.href = SITE; } }, ['🌐', el('span', { class: 'lbl', text: ' Go online' })])
@@ -363,7 +365,7 @@
       el('a', { href: '#', class: 'support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })
     ]);
 
-    ui.root.append(header, ui.chips, el('div', { class: 'bar' }, [ui.status, ui.bulk, ui.style, ui.offToggle]), ui.recent, ui.grid, ui.more, footer, ui.panel, ui.toast);
+    ui.root.append(header, ui.chips, el('div', { class: 'bar' }, [ui.status, ui.bulk, ui.queue, ui.style, ui.offToggle]), ui.colbar, ui.recent, ui.grid, ui.more, footer, ui.panel, ui.toast);
     document.body.appendChild(ui.root);
 
     ui.search.addEventListener('input', function () { state.query = ui.search.value; state.shown = 240; render(); });
@@ -390,9 +392,10 @@
     cacheGet('theme').then(function (t) { if (t && THEMES[t] && t !== state.theme) applyTheme(t); }, function () { });
     cacheGet('pics').then(function (v) { if (v === 'on' && !state.pics) { state.pics = true; render(); } }, function () { });
     var extrasReady = cacheGet('extraPlats').then(function (ce) { if (ce && ce.length && !(state.extra && state.extra.length)) setExtras(ce); }, function () { });
-    Promise.all([cacheGet('favs'), cacheGet('recent'), extrasReady]).then(function (r) {
+    Promise.all([cacheGet('favs'), cacheGet('recent'), extrasReady, cacheGet('collection')]).then(function (r) {
       if (r[0] && typeof r[0] === 'object') state.favs = r[0];
       if (Array.isArray(r[1])) state.recent = r[1];
+      if (r[3] && typeof r[3] === 'object') state.col = r[3];
       buildChips(); render();
     });
     refreshOfflineIdx().then(function () { return extrasReady; }).then(function () {
@@ -408,7 +411,8 @@
   function buildChips() {
     ui.chips.innerHTML = '';
     var nf = Object.keys(state.favs).length;
-    [{ key: 'all', label: 'All', color: '#ffd23f' }, { key: 'fav', label: '⭐ Favourites' + (nf ? ' ' + nf : ''), color: '#ffb703' }].concat(PLATFORMS).forEach(function (p) {
+    var nc = Object.keys(state.col).length;
+    [{ key: 'all', label: 'All', color: '#ffd23f' }, { key: 'fav', label: '⭐ Favourites' + (nf ? ' ' + nf : ''), color: '#ffb703' }, { key: 'col', label: '📚 My games' + (nc ? ' ' + nc : ''), color: '#5ad17a' }].concat(PLATFORMS).forEach(function (p) {
       ui.chips.appendChild(el('button', { class: 'chip' + (state.platform === p.key ? ' on' : ''), 'data-k': p.key, onclick: function () { selectPlatform(p.key); } },
         [el('i', { style: 'background:' + p.color }), p.label]));
     });
@@ -471,7 +475,7 @@
     state.platform = key; state.shown = 240;
     ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
     if (ui.chips.querySelector('.more')) buildChips();
-    if (key === 'fav') { render(); return; }
+    if (key === 'fav' || key === 'col') { render(); return; }
     var keys = key === 'all' ? allPlats().map(function (p) { return p.key; }) : [key];
     for (var k of keys) {
       if (!state.games[k]) {
@@ -556,6 +560,8 @@
     var out = [];
     if (state.platform === 'fav') {
       for (var fk in state.favs) out.push(state.favs[fk]);
+    } else if (state.platform === 'col') {
+      for (var ck in state.col) if (colMatches(state.col[ck], state.colFilter)) out.push(state.col[ck]);
     } else {
       var keys = state.platform === 'all' ? allPlats().map(function (p) { return p.key; }) : [state.platform];
       keys.forEach(function (k) { (state.games[k] || []).forEach(function (g) { out.push(g); }); });
@@ -570,7 +576,7 @@
       });
       // best matches first: titles that start with the search
       out.sort(function (a, b) { var as = a._n.indexOf(q) === 0 ? 0 : 1, bs = b._n.indexOf(q) === 0 ? 0 : 1; return as - bs || a.t.localeCompare(b.t); });
-    } else if (state.platform === 'all' || state.platform === 'fav') out.sort(function (a, b) { return a.t.localeCompare(b.t); });
+    } else if (state.platform === 'all' || state.platform === 'fav' || state.platform === 'col') out.sort(function (a, b) { return a.t.localeCompare(b.t); });
     return out;
   }
 
@@ -582,8 +588,14 @@
       ui.bulk.textContent = '📦 Save these ' + needSave.length + ' for offline';
       ui.bulk.classList.remove('hidden');
     } else ui.bulk.classList.add('hidden');
-    renderRecent();
+    renderRecent(); renderColBar();
     if (!list.length) {
+      if (state.platform === 'col') {
+        ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'Nothing in My games matches that search.' : state.colFilter === 'all'
+          ? 'My games is empty. Open any game and tap "＋ I own this", "♡ Wishlist", set a play status or add notes. Everything stays on this device.'
+          : 'No games here yet.' })]));
+        ui.more.style.display = 'none'; setStatus('0 games'); return;
+      }
       if (state.platform === 'fav') {
         ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'No favourites match that search.' : 'No favourites yet. Open a game and tap ☆ to keep it here.' })]));
         ui.more.style.display = 'none'; setStatus('0 favourites'); return;
@@ -608,7 +620,7 @@
         pic,
         el('span', { class: 'row' }, [el('span', { class: 'plat', style: 'background:' + p.color, text: p.label }),
           off ? el('span', { class: 'okoff', title: 'Saved for offline', text: '✓ offline' }) : null,
-          isFav(g) ? el('span', { class: 'favmark', title: 'Favourite', text: '⭐' }) : null]),
+          isFav(g) ? el('span', { class: 'favmark', title: 'Favourite', text: '⭐' }) : null, colBadges(g)]),
         el('span', { class: 'title', text: g.t })
       ]);
       if (pic) watchPreview(card, pic, g);
@@ -655,6 +667,7 @@
     if (OFFLINE) return '';
     var m = await getMainCovers(g.id), c = (m.covers || []).find(function (x) { return x.img; });
     var u = c ? c.img : '';
+    if (!u) { try { var lr = await lrFind(g); if (lr) u = lr.box; } catch (e) { } }
     pvRemember(g, u);
     return u;
   }
@@ -682,6 +695,357 @@
     }, { rootMargin: '150px' });
     holder._g = g;
     pvObs.observe(card);
+  }
+
+  /* =====================================================================
+     My games (collection), notes, game info from other community projects,
+     and the print sheet (batch printing). Everything is saved on this device.
+     ===================================================================== */
+  var STATUSES = [['', 'No status'], ['playing', '▶ Playing'], ['beaten', '🏁 Beaten'], ['100', '💯 100%'], ['backlog', '🕒 Backlog']];
+  var COL_FILTERS = [['all', 'All'], ['owned', '✔ Owned'], ['wish', '♡ Wishlist'], ['playing', '▶ Playing'], ['beaten', '🏁 Beaten'], ['100', '💯 100%'], ['backlog', '🕒 Backlog'], ['missing', '🖨 Missing covers'], ['notes', '📝 With notes']];
+  function gkey(g) { return g.p + ':' + g.id; }
+  function colGet(g) { return state.col[gkey(g)] || null; }
+  var colSaveT = null;
+  function colSet(g, patch) {
+    var k = gkey(g), e = Object.assign({ id: g.id, t: g.t, p: g.p }, state.col[k] || {}, patch);
+    var empty = !e.owned && !e.wish && !e.status && !(e.note && e.note.trim()) && !e.printed;
+    if (empty) delete state.col[k]; else state.col[k] = e;
+    clearTimeout(colSaveT); colSaveT = setTimeout(function () { cachePut('collection', state.col); }, 400);
+    return state.col[k] || null;
+  }
+  function markPrinted(g) { colSet(g, { printed: Date.now() }); }
+  function colMatches(e, f) {
+    if (f === 'all') return true;
+    if (f === 'owned') return !!e.owned;
+    if (f === 'wish') return !!e.wish;
+    if (f === 'missing') return !!e.owned && !e.printed;
+    if (f === 'notes') return !!(e.note && e.note.trim());
+    return e.status === f;
+  }
+  function colBadges(g) {
+    var e = colGet(g); if (!e) return null;
+    var s = (e.owned ? '✔' : '') + (e.wish ? '♡' : '') + ({ playing: '▶', beaten: '🏁', '100': '💯', backlog: '🕒' }[e.status] || '') + (e.note && e.note.trim() ? '📝' : '');
+    return s ? el('span', { class: 'colmark', title: 'In My games', text: s }) : null;
+  }
+
+  // ----- the My games bar (filters, stats, backup) -----
+  function renderColBar() {
+    ui.colbar.innerHTML = '';
+    var on = state.platform === 'col';
+    ui.colbar.classList.toggle('hidden', !on);
+    if (!on) return;
+    var all = Object.keys(state.col).map(function (k) { return state.col[k]; });
+    var sel = el('select', { class: 'colsel', onchange: function () { state.colFilter = sel.value; state.shown = 240; render(); } });
+    COL_FILTERS.forEach(function (x) {
+      var n = all.filter(function (e) { return colMatches(e, x[0]); }).length;
+      sel.appendChild(el('option', { value: x[0], text: x[1] + '  (' + n + ')' }));
+    });
+    sel.value = state.colFilter;
+    var owned = all.filter(function (e) { return e.owned; }), printed = owned.filter(function (e) { return e.printed; }).length;
+    var per = {}; owned.forEach(function (e) { per[e.p] = (per[e.p] || 0) + 1; });
+    var top = Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }).slice(0, 4).map(function (k) { return label(k) + ' ' + per[k]; }).join(' · ');
+    var more = el('button', { class: 'colmore', title: 'Back up or restore My games', text: '⋯', onclick: function (ev) {
+      ev.stopPropagation();
+      var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
+      var pop = el('div', { class: 'mgpop menu', 'data-cg': '1' });
+      function close() { pop.remove(); document.removeEventListener('click', close); }
+      pop.append(el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
+        el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } }));
+      ui.root.appendChild(pop);
+      var r = more.getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(10, r.right - 230) + 'px';
+      setTimeout(function () { document.addEventListener('click', close); }, 0);
+    } });
+    ui.colbar.append(el('div', { class: 'colrow' }, [
+      el('label', { class: 'colshow' }, ['Show', sel]),
+      el('span', { class: 'colstats', text: owned.length + ' owned · ' + printed + ' of ' + owned.length + ' covers printed' + (top ? ' · ' + top : '') }),
+      more]));
+  }
+  function exportCol() {
+    var data = JSON.stringify({ app: 'Cover Grabber', version: APP_VERSION, saved: new Date().toISOString(), games: state.col }, null, 1);
+    var name = 'My games backup ' + new Date().toISOString().slice(0, 10) + '.json';
+    if (native('cgSaveText')) window.cgSaveText(name, data).then(function (p) { toast('Backed up ✔  ' + p, p); }, function (e) { toast('Could not save: ' + e); });
+    else {
+      var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' })); a.download = name; a.setAttribute('data-cg', '1');
+      document.body.appendChild(a); a.click(); a.remove(); toast('Backed up ✔');
+    }
+  }
+  function importCol() {
+    var inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      f.text().then(function (t) {
+        var o = JSON.parse(t), g = o && (o.games || o), n = 0;
+        if (!g || typeof g !== 'object') throw new Error('not a My games backup');
+        for (var k in g) { var e = g[k]; if (e && e.id && e.p && e.t) { state.col[k] = Object.assign({}, state.col[k] || {}, e); n++; } }
+        cachePut('collection', state.col); buildChips(); render(); toast('Restored ' + n + ' games ✔');
+      }).catch(function (e) { toast('Could not restore: ' + (e.message || e)); });
+    };
+    inp.click();
+  }
+
+  // ----- in the game window: one "My games" pill (owned / wishlist / status) + a Notes tab -----
+  function pillText(e) {
+    if (!e || (!e.owned && !e.wish && !e.status)) return '＋ My games';
+    var st = STATUSES.find(function (s) { return s[0] === e.status; });
+    return [e.owned ? '✔ Owned' : (e.wish ? '♥ Wishlist' : ''), st && st[0] ? st[1] : ''].filter(Boolean).join(' · ');
+  }
+  function myGamesPill(g) {
+    var btn = el('button', { class: 'mgpill', title: 'Add to My games' });
+    function sync() { var e = colGet(g); btn.textContent = pillText(e); btn.classList.toggle('on', !!(e && (e.owned || e.wish || e.status))); }
+    sync();
+    btn.onclick = function (ev) {
+      ev.stopPropagation();
+      var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
+      var pop = el('div', { class: 'mgpop', 'data-cg': '1', onclick: function (x) { x.stopPropagation(); } });
+      function close() { pop.remove(); document.removeEventListener('click', close); }
+      function changed() { sync(); buildChips(); render(); }
+      function toggle(label, key) {
+        var cb = el('input', { type: 'checkbox' }); cb.checked = !!(colGet(g) || {})[key];
+        cb.onchange = function () { var p = {}; p[key] = cb.checked; colSet(g, p); changed(); };
+        return el('label', { class: 'mgrow' }, [el('span', { text: label }), el('span', { class: 'sw2' }, [cb, el('i')])]);
+      }
+      pop.append(el('div', { class: 'mghead', text: 'My games' }), toggle('I own this', 'owned'), toggle('On my wishlist', 'wish'));
+      var seg = el('div', { class: 'mgseg' });
+      STATUSES.forEach(function (s) {
+        seg.appendChild(el('button', { class: ((colGet(g) || {}).status || '') === s[0] ? 'on' : '', text: s[0] ? s[1] : 'None', onclick: function () {
+          colSet(g, { status: s[0] }); seg.querySelectorAll('button').forEach(function (b) { b.classList.remove('on'); }); this.classList.add('on'); changed();
+        } }));
+      });
+      pop.append(el('div', { class: 'mglabel', text: 'Play status' }), seg);
+      var e = colGet(g);
+      if (e && e.printed) pop.appendChild(el('div', { class: 'mgnote', text: '🖨 Cover printed ' + new Date(e.printed).toLocaleDateString() }));
+      ui.root.appendChild(pop);
+      var r = btn.getBoundingClientRect(), w = 280;
+      pop.style.top = (r.bottom + 8) + 'px'; pop.style.left = Math.max(10, Math.min(r.right - w, innerWidth - w - 10)) + 'px';
+      setTimeout(function () { document.addEventListener('click', close); }, 0);
+    };
+    return btn;
+  }
+  function notesPane(g, tabBtn) {
+    var e = colGet(g) || {};
+    var ta = el('textarea', { class: 'gnote', placeholder: 'Where you\'re up to, codes, tips, what you\'ve unlocked… Only saved on this device.' });
+    ta.value = e.note || '';
+    var saved = el('div', { class: 'gsaved' }), nt = null;
+    function save() { colSet(g, { note: ta.value }); tabBtn.classList.toggle('dot', !!ta.value.trim()); saved.textContent = 'Saved ✓'; setTimeout(function () { saved.textContent = ''; }, 1200); }
+    ta.addEventListener('input', function () { clearTimeout(nt); nt = setTimeout(save, 500); });
+    ta.addEventListener('blur', function () { save(); render(); });
+    return el('div', { class: 'gpane hidden' }, [ta, saved]);
+  }
+
+  /* ----- getting data from other community projects ----- */
+  async function getJSON(url, ms) {
+    try {
+      var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 12000);
+      var r = await fetch(url, { credentials: 'omit', signal: ctl.signal });
+      clearTimeout(t);
+      if (r.ok) return await r.json();
+      if (r.status === 404) return null;
+    } catch (e) { }
+    if (!native('cgHttpGet')) throw new Error('could not reach ' + new URL(url).host);
+    var n = await viaNative(url);
+    return JSON.parse(await n.blob.text());
+  }
+  async function cached(key, days, fn) {
+    var c = await cacheGet(key);
+    if (c && c.t && Date.now() - c.t < days * 864e5) return c.v;
+    var v = await fn();
+    cachePut(key, { t: Date.now(), v: v });
+    return v;
+  }
+  // names compared loosely: "Legend of Zelda, The - Twilight Princess (USA)" = "The Legend of Zelda: Twilight Princess"
+  function looseName(s) {
+    return norm(String(s || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').replace(/,\s*the\b/i, ' ').replace(/^the\s+/i, ''))
+      .replace(/\bthe\b/g, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  // 1) libretro thumbnails (RetroArch community): box art, title screens, in-game shots
+  var LR = { wii: 'Nintendo_-_Wii', x360: 'Microsoft_-_Xbox_360', ps3: 'Sony_-_PlayStation_3', ps4: 'Sony_-_PlayStation_4', ps2: 'Sony_-_PlayStation_2',
+    '3ds': 'Nintendo_-_Nintendo_3DS', ds: 'Nintendo_-_Nintendo_DS', gc: 'Nintendo_-_GameCube', wiiu: 'Nintendo_-_Wii_U', ps1: 'Sony_-_PlayStation',
+    psp: 'Sony_-_PlayStation_Portable', vita: 'Sony_-_PlayStation_Vita', xbox: 'Microsoft_-_Xbox', nes: 'Nintendo_-_Nintendo_Entertainment_System',
+    snes: 'Nintendo_-_Super_Nintendo_Entertainment_System', n64: 'Nintendo_-_Nintendo_64', gb: 'Nintendo_-_Game_Boy', gbc: 'Nintendo_-_Game_Boy_Color',
+    gba: 'Nintendo_-_Game_Boy_Advance', vb: 'Nintendo_-_Virtual_Boy', sms: 'Sega_-_Master_System_-_Mark_III', gen: 'Sega_-_Mega_Drive_-_Genesis',
+    scd: 'Sega_-_Mega-CD_-_Sega_CD', s32x: 'Sega_-_32X', sat: 'Sega_-_Saturn', dc: 'Sega_-_Dreamcast', gg: 'Sega_-_Game_Gear',
+    tg16: 'NEC_-_PC_Engine_-_TurboGrafx_16', neo: 'SNK_-_Neo_Geo', ngp: 'SNK_-_Neo_Geo_Pocket', '3do': 'The_3DO_Company_-_3DO', jag: 'Atari_-_Jaguar',
+    a2600: 'Atari_-_2600', a5200: 'Atari_-_5200', a7800: 'Atari_-_7800', lynx: 'Atari_-_Lynx', cv: 'Coleco_-_ColecoVision', intv: 'Mattel_-_Intellivision', cdi: 'Philips_-_CD-i' };
+  var lrMem = {};
+  function lrNames(p) {
+    var repo = LR[p]; if (!repo) return Promise.resolve(null);
+    if (!lrMem[p]) lrMem[p] = cached('lr_' + p, 7, async function () {
+      var top = await getJSON('https://api.github.com/repos/libretro-thumbnails/' + repo + '/git/trees/master');
+      var dir = top && (top.tree || []).find(function (x) { return x.path === 'Named_Boxarts'; });
+      if (!dir) return [];
+      var t = await getJSON('https://api.github.com/repos/libretro-thumbnails/' + repo + '/git/trees/' + dir.sha, 30000);
+      return (t && t.tree || []).map(function (x) { return x.path.replace(/\.png$/i, ''); });
+    }).catch(function (e) { delete lrMem[p]; throw e; });
+    return lrMem[p];
+  }
+  var REGION_PREF = [/\(USA/i, /\(Europe/i, /\(World/i, /\(UK/i, /\(Australia/i, /\(Japan/i];
+  async function lrFind(g) {
+    var names = await lrNames(g.p); if (!names || !names.length) return null;
+    var want = looseName(g.t), hits = names.filter(function (n) { return looseName(n) === want; });
+    if (!hits.length) return null;
+    hits = hits.filter(function (n) { return !/\((Beta|Proto|Demo|Sample|Kiosk)/i.test(n); }).concat(hits);
+    hits.sort(function (a, b) {
+      var ra = REGION_PREF.findIndex(function (r) { return r.test(a); }), rb = REGION_PREF.findIndex(function (r) { return r.test(b); });
+      return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb) || a.length - b.length;
+    });
+    var base = 'https://raw.githubusercontent.com/libretro-thumbnails/' + LR[g.p] + '/master/', f = encodeURIComponent(hits[0]).replace(/%2F/g, '/') + '.png';
+    return { name: hits[0], box: base + 'Named_Boxarts/' + f, title: base + 'Named_Titles/' + f, snap: base + 'Named_Snaps/' + f, page: 'https://github.com/libretro-thumbnails/' + LR[g.p] };
+  }
+
+  // 2) Wikipedia + Wikidata: description, year, developer, publisher, genre
+  async function wikiFor(g) {
+    return cached('wk_' + gkey(g), 30, async function () {
+      var plat = label(g.p), want = looseName(g.t);
+      var s = await getJSON('https://en.wikipedia.org/w/rest.php/v1/search/page?limit=6&q=' + encodeURIComponent(g.t + ' ' + plat + ' video game'));
+      var pages = (s && s.pages) || [];
+      var pick = pages.find(function (p) { return /game/i.test(p.description || '') && looseName(p.title.replace(/\s*\((?:\d{4} )?video game\)$/i, '')) === want; })
+        || pages.find(function (p) { return /video game/i.test(p.description || '') && looseName(p.title).indexOf(want) === 0; });
+      if (!pick) return null;
+      var sum = await getJSON('https://en.wikipedia.org/api/rest_v1/page/summary/' + encodeURIComponent(pick.key));
+      if (!sum || sum.type === 'disambiguation') return null;
+      var out = { title: sum.title, text: sum.extract || '', url: sum.content_urls && sum.content_urls.desktop && sum.content_urls.desktop.page };
+      if (sum.wikibase_item) {
+        try {
+          var wd = await getJSON('https://www.wikidata.org/w/api.php?action=wbgetentities&props=claims&format=json&origin=*&ids=' + sum.wikibase_item);
+          var cl = wd.entities[sum.wikibase_item].claims || {}, ids = {}, want2 = { P178: 'dev', P123: 'pub', P136: 'genre' };
+          var dates = (cl.P577 || []).map(function (c) { var v = c.mainsnak.datavalue; return v && v.value.time; }).filter(Boolean).sort();
+          if (dates.length) out.year = dates[0].slice(1, 5);
+          Object.keys(want2).forEach(function (p) { ids[want2[p]] = (cl[p] || []).map(function (c) { var v = c.mainsnak.datavalue; return v && v.value.id; }).filter(Boolean).slice(0, 3); });
+          var allIds = [].concat(ids.dev, ids.pub, ids.genre);
+          if (allIds.length) {
+            var lb = await getJSON('https://www.wikidata.org/w/api.php?action=wbgetentities&props=labels&languages=en&format=json&origin=*&ids=' + allIds.join('|'));
+            var name = function (q) { var e = lb.entities[q]; return e && e.labels && e.labels.en && e.labels.en.value; };
+            out.dev = ids.dev.map(name).filter(Boolean); out.pub = ids.pub.map(name).filter(Boolean); out.genre = ids.genre.map(name).filter(Boolean);
+          }
+        } catch (e) { }
+      }
+      return out;
+    });
+  }
+
+  // 3) speedrun.com: world record for the main category
+  function fmtTime(t) {
+    var h = Math.floor(t / 3600), m = Math.floor(t % 3600 / 60), s = t % 60, ss = (s < 10 ? '0' : '') + (Math.round(s * 1000) / 1000);
+    return (h ? h + ':' + (m < 10 ? '0' : '') + m : m) + ':' + ss;
+  }
+  async function srFor(g) {
+    return cached('sr_' + gkey(g), 3, async function () {
+      var want = looseName(g.t);
+      var r = await getJSON('https://www.speedrun.com/api/v1/games?max=20&name=' + encodeURIComponent(g.t));
+      var game = (r && r.data || []).find(function (x) { return looseName(x.names && x.names.international) === want; });
+      if (!game) return null;
+      var cats = await getJSON('https://www.speedrun.com/api/v1/games/' + game.id + '/categories');
+      var cat = (cats && cats.data || []).find(function (c) { return c.type === 'per-game' && !c.miscellaneous; });
+      if (!cat) return { game: game.names.international, url: game.weblink };
+      var lb = await getJSON('https://www.speedrun.com/api/v1/leaderboards/' + game.id + '/category/' + cat.id + '?top=1&embed=players');
+      var run = lb && lb.data && lb.data.runs && lb.data.runs[0] && lb.data.runs[0].run;
+      var pl = lb && lb.data && lb.data.players && lb.data.players.data && lb.data.players.data[0];
+      var who = pl ? (pl.names ? pl.names.international : pl.name) : '';
+      return { game: game.names.international, url: game.weblink, cat: cat.name, time: run ? run.times.primary_t : null, who: who, runUrl: run && run.weblink };
+    });
+  }
+
+  // ----- the info sections in the game window -----
+  function infoSection(title, credit, creditUrl) {
+    var body = el('div', { class: 'gibody' }, [el('div', { class: 'muted gild', text: 'Loading…' })]);
+    var sec = el('section', { class: 'ginfo' }, [el('h4', { text: title }), body,
+      el('div', { class: 'gicredit' }, ['From ', el('a', { href: '#', text: credit, onclick: function (e) { e.preventDefault(); openExternal(creditUrl); } })])]);
+    return { sec: sec, body: body, hide: function () { sec.remove(); }, set: function (nodes) { body.innerHTML = ''; [].concat(nodes).forEach(function (n) { if (n) body.appendChild(n); }); } };
+  }
+  function gameInfo(g, force) {
+    var wrap = el('div', { class: 'ginfos' });
+    if (OFFLINE && !force) return wrap;
+    var about = infoSection('📖 About this game', 'Wikipedia', 'https://en.wikipedia.org'), shots = infoSection('🖼 Screenshots', 'libretro thumbnails (RetroArch community)', 'https://github.com/libretro-thumbnails/libretro-thumbnails'), wr = infoSection('🏃 World record', 'speedrun.com', 'https://www.speedrun.com');
+    wrap.append(about.sec, shots.sec, wr.sec);
+    wikiFor(g).then(function (w) {
+      if (!w || !w.text) return about.hide();
+      var facts = [];
+      if (w.year) facts.push(['Released', w.year]);
+      if (w.dev && w.dev.length) facts.push(['Developer', w.dev.join(', ')]);
+      if (w.pub && w.pub.length) facts.push(['Publisher', w.pub.join(', ')]);
+      if (w.genre && w.genre.length) facts.push(['Genre', w.genre.join(', ')]);
+      var txt = w.text.length > 600 ? w.text.slice(0, 600).replace(/\s+\S*$/, '') + '…' : w.text;
+      about.set([
+        facts.length ? el('div', { class: 'gfacts' }, facts.map(function (f) { return el('span', {}, [el('b', { text: f[0] + ' ' }), f[1]]); })) : null,
+        el('p', { class: 'gtext', text: txt }),
+        w.url ? el('a', { href: '#', class: 'gmore', text: 'Read more on Wikipedia →', onclick: function (e) { e.preventDefault(); openExternal(w.url); } }) : null]);
+    }, function () { about.hide(); });
+    lrFind(g).then(function (m) {
+      if (!m) return shots.hide();
+      var row = el('div', { class: 'gshots' }), left = 0;
+      [['Box', m.box], ['Title screen', m.title], ['In game', m.snap]].forEach(function (s) {
+        left++;
+        var im = el('img', { alt: s[0], title: s[0] + ' (click to enlarge)', loading: 'lazy' });
+        var fig = el('figure', {}, [im, el('figcaption', { text: s[0] })]);
+        im.onerror = function () { fig.remove(); if (!row.children.length) shots.hide(); };
+        im.onclick = function () { lightbox(im.src); };
+        im.src = s[1]; row.appendChild(fig);
+      });
+      shots.set(row);
+    }, function () { shots.hide(); });
+    srFor(g).then(function (s) {
+      if (!s) return wr.hide();
+      var open = function (u) { return function (e) { e.preventDefault(); openExternal(u); }; };
+      wr.set(s.time
+        ? el('div', { class: 'gwr' }, [el('span', { class: 'gwrt', text: fmtTime(s.time) }), el('span', {}, [' ' + s.cat + (s.who ? ' · by ' + s.who : '') + ' ']),
+            el('a', { href: '#', text: 'Watch / leaderboard →', onclick: open(s.runUrl || s.url) })])
+        : el('a', { href: '#', text: 'See ' + s.game + ' on speedrun.com →', onclick: open(s.url) }));
+    }, function () { wr.hide(); });
+    return wrap;
+  }
+
+  /* ----- print sheet: collect covers, print them together on as few pages as possible ----- */
+  function queueAdd(g, c, i) {
+    if (state.queue.some(function (q) { return q.c === c; })) return toast('Already on the print sheet');
+    state.queue.push({ g: g, c: c, label: g.t + (c.label ? ' (' + c.label + ')' : '') });
+    updateQueueBtn(); toast('Added to the print sheet (' + state.queue.length + ')');
+  }
+  function updateQueueBtn() {
+    ui.queue.classList.toggle('hidden', !state.queue.length);
+    ui.queue.textContent = '🖨 Print sheet (' + state.queue.length + ')';
+  }
+  function openQueue() {
+    var old = ui.root.querySelector('.qpanel'); if (old) { old.remove(); return; }
+    var box = el('div', { class: 'qpanel styles', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
+    function close() { box.remove(); document.removeEventListener('click', close); }
+    setTimeout(function () { document.addEventListener('click', close); }, 0);
+    function draw() {
+      box.innerHTML = '';
+      box.appendChild(el('div', { class: 'sth' }, [el('b', { text: '🖨 Print sheet' }), el('button', { class: 'x', text: '✕', onclick: close })]));
+      if (!state.queue.length) { box.appendChild(el('p', { class: 'muted', text: 'Empty. Tap ＋ next to 🖨 Print on any cover to add it here.' })); return; }
+      var list = el('div', { class: 'qlist' });
+      state.queue.forEach(function (q, i) {
+        list.appendChild(el('div', { class: 'qrow' }, [el('span', { text: q.label }), el('button', { class: 'x', title: 'Remove', text: '✕', onclick: function () { state.queue.splice(i, 1); updateQueueBtn(); draw(); } })]));
+      });
+      box.appendChild(list);
+      var fo = el('input', { type: 'checkbox' }); fo.checked = !!state.queueFronts;
+      fo.onchange = function () { state.queueFronts = fo.checked; };
+      box.appendChild(el('label', { class: 'stck' }, [fo, ' Fronts only (2 fronts fit on a page)']));
+      box.appendChild(el('p', { class: 'muted', style: 'font-size:12px', text: 'Each cover prints at its real case size, with a thin cut line. Covers that fit together (fronts, CD inserts) share a page to save paper. Makes one PDF to print at Actual size / 100%.' }));
+      var go = el('button', { class: 'big', text: '🖨 Print all ' + state.queue.length, onclick: async function () {
+        go.disabled = true;
+        try {
+          var items = [];
+          for (var i = 0; i < state.queue.length; i++) {
+            var q = state.queue[i]; go.textContent = 'Getting ' + (i + 1) + ' / ' + state.queue.length + '…';
+            var f = await fetchCoverObj(q.c); if (f.ext === 'pdf') { toast(q.label + ' is a PDF cover, skipped'); continue; }
+            items.push({ src: URL.createObjectURL(f.blob), consoleKey: q.g.p, title: q.label });
+          }
+          go.textContent = 'Making the PDF…';
+          var pages = await window.__cgPrint.sheet(items, { title: 'Print sheet ' + new Date().toISOString().slice(0, 10), frontsOnly: !!state.queueFronts });
+          state.queue.forEach(function (q) { markPrinted(q.g); });
+          toast('Print sheet ready ✔ ' + items.length + ' covers on ' + pages + ' page' + (pages === 1 ? '' : 's') + '. Print at Actual size / 100%');
+          state.queue = []; updateQueueBtn(); close(); render();
+        } catch (e) { toast('Could not make the print sheet: ' + (e && e.message || e)); go.disabled = false; go.textContent = '🖨 Print all'; }
+      } });
+      box.appendChild(el('div', { class: 'qbtns' }, [el('button', { class: 'ghost sm2', text: 'Clear', onclick: function () { state.queue = []; updateQueueBtn(); draw(); } }), go]));
+    }
+    draw();
+    ui.root.appendChild(box);
+    var r = ui.queue.getBoundingClientRect(), w = Math.min(420, innerWidth - 24);
+    box.style.top = (r.bottom + 8) + 'px'; box.style.left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + 'px';
+    box.style.setProperty('--arrow', Math.max(18, Math.min(w - 18, r.left + r.width / 2 - parseFloat(box.style.left))) + 'px');
   }
 
   // Hover preview: a floating picture next to the card, on top of everything, so nothing moves.
@@ -743,7 +1107,7 @@
   }
   function renderRecent() {
     ui.recent.innerHTML = '';
-    var show = !state.query && state.recent.length && state.platform !== 'fav' && (OFFLINE || !state.onlyOffline);
+    var show = !state.query && state.recent.length && state.platform !== 'fav' && state.platform !== 'col' && (OFFLINE || !state.onlyOffline);
     ui.recent.classList.toggle('hidden', !show);
     if (!show) return;
     ui.recent.appendChild(el('span', { class: 'rl', text: '🕘 Recently viewed' }));
@@ -802,18 +1166,33 @@
     var box = el('div', { class: 'box' });
     var body = el('div', { class: 'covers' }, [el('p', { class: 'muted', text: 'Loading covers…' })]);
     var foot = el('div', { class: 'boxfoot' });
+    var tabs = el('div', { class: 'gtabs' }), aboutPane = el('div', { class: 'gpane hidden' }), aboutBuilt = false;
+    var tCovers = el('button', { class: 'on', text: 'Covers' }), tAbout = el('button', { text: 'About' }), tNotes = el('button', { text: 'Notes' });
+    if ((colGet(g) || {}).note) tNotes.classList.add('dot');
+    var notes = notesPane(g, tNotes);
+    function showTab(b) {
+      [tCovers, tAbout, tNotes].forEach(function (x) { x.classList.toggle('on', x === b); });
+      body.classList.toggle('hidden', b !== tCovers); aboutPane.classList.toggle('hidden', b !== tAbout); notes.classList.toggle('hidden', b !== tNotes);
+      if (b === tAbout && !aboutBuilt) { aboutBuilt = true; aboutPane.appendChild(gameInfo(g)); }
+      if (b === tNotes) notes.querySelector('textarea').focus();
+    }
+    [tCovers, tAbout, tNotes].forEach(function (b) { b.onclick = function () { showTab(b); }; });
+    tabs.append(tCovers);
+    if (!OFFLINE) tabs.append(tAbout);
+    tabs.append(tNotes);
     box.append(
       el('div', { class: 'boxhead' }, [
         el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: label(g.p) + (OFFLINE ? ' · offline copy (compressed)' : '') })]),
         el('div', { class: 'hbtns' }, [
           el('button', { class: 'x nav', title: 'Previous game (←)', text: '‹', onclick: function () { stepGame(-1); } }),
           el('button', { class: 'x nav', title: 'Next game (→)', text: '›', onclick: function () { stepGame(1); } }),
+          myGamesPill(g),
           el('button', { class: 'x star' + (isFav(g) ? ' on' : ''), title: 'Favourite', text: isFav(g) ? '⭐' : '☆', onclick: function (e) {
             var on = toggleFav(g), b = e.currentTarget; b.textContent = on ? '⭐' : '☆'; b.classList.toggle('on', on); buildChips(); render();
           } }),
           el('button', { class: 'x', title: 'Close (Esc)', text: '✕', onclick: closePanel })
         ])
-      ]), body, foot);
+      ]), tabs, body, aboutPane, notes, foot);
     ui.panel.appendChild(box);
     ui.panel.onclick = function (e) { if (e.target === ui.panel) closePanel(); };
 
@@ -835,7 +1214,7 @@
             catch (e) { toast('Could not open: ' + e); }
           } }),
           isPdf ? null : el('button', { class: 'big alt', text: '🖨 Print', onclick: async function () {
-            try { var b64 = await window.cgOfflineRead(c.file); window.__cgPrint.dialog('data:image/jpeg;base64,' + b64, { caseKey: window.__cgPrint.caseFor(g.p), title: g.t }); }
+            try { var b64 = await window.cgOfflineRead(c.file); window.__cgPrint.dialog('data:image/jpeg;base64,' + b64, { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } }); }
             catch (e) { toast('Could not print: ' + e); }
           } }),
           el('button', { class: 'big', text: '⬇ Save to my PC', onclick: async function () {
@@ -910,10 +1289,11 @@
                 if (!window.__cgPrint) throw new Error('printing is not available here');
                 var f = await fetchCoverObj(c);
                 if (f.ext === 'pdf') throw new Error('this cover is a PDF - download it and print the PDF at 100%');
-                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t });
+                window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
               } catch (err) { toast('Could not print: ' + err.message); }
               b.disabled = false; b.textContent = '🖨 Print';
-            } })
+            } }),
+            el('button', { class: 'big alt sq', title: 'Add to the print sheet (print several covers together)', text: '＋', onclick: function () { queueAdd(g, c, i); } })
           ])
         ]));
       }
@@ -1274,6 +1654,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
@@ -1379,6 +1760,48 @@
     '.pv.ok{animation:none;background:var(--bg3)}.pv.ok img{opacity:1}.card:hover .pv img{transform:scale(1.04)}',
     '.pv.none{animation:none;background:var(--s2)}.pv.none::after{content:"🎮";position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:30px;opacity:.35}',
     '@keyframes cgsh{0%{background-position:100% 0}100%{background-position:-100% 0}}',
+    '.colmark{font-size:11px;margin-left:auto;letter-spacing:1px;opacity:.85}.favmark+.colmark{margin-left:4px}',
+    '.colbar{padding:0 24px 12px}.colbar.hidden{display:none}',
+    '.colrow{display:flex;align-items:center;gap:12px;background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:8px 8px 8px 14px}',
+    '.colshow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);font-weight:600}',
+    '.colsel{appearance:none;-webkit-appearance:none;background:var(--s2) linear-gradient(45deg,transparent 50%,var(--mut) 50%) no-repeat calc(100% - 15px) 52%/5px 5px;border:1px solid var(--bd);color:var(--tx);border-radius:10px;padding:7px 30px 7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
+    '.colstats{flex:1;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.colmore{background:none;border:0;color:var(--tx2);font-size:20px;line-height:1;width:36px;height:32px;border-radius:9px;cursor:pointer}.colmore:hover{background:var(--s2)}',
+    '.mgpill{background:var(--s2);border:1px solid var(--bd);color:var(--tx2);border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:700;cursor:pointer;margin-right:6px;transition:background .15s,border-color .15s}.mgpill:hover{border-color:var(--bd2)}',
+    '.mgpill.on{background:var(--acA);border-color:var(--ac);color:var(--tx)}',
+    '.mgpop{position:fixed;z-index:70;width:280px;background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:12px;box-shadow:0 22px 60px #000a;animation:cgdrop .14s ease-out}',
+    '.mgpop.menu{width:230px;padding:6px}.mi{display:block;width:100%;text-align:left;background:none;border:0;color:var(--tx);padding:10px 12px;border-radius:10px;font-size:13.5px;cursor:pointer}.mi:hover{background:var(--s2)}',
+    '.mghead{font-weight:800;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:2px 4px 8px}',
+    '.mgrow{display:flex;justify-content:space-between;align-items:center;padding:9px 6px;border-radius:10px;font-size:14px;cursor:pointer}.mgrow:hover{background:var(--s2)}',
+    '.sw2{position:relative;width:38px;height:22px;flex:none}.sw2 input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}.sw2 i{position:absolute;inset:0;background:var(--bd2);border-radius:999px;transition:background .15s}',
+    '.sw2 i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}.sw2 input:checked+i{background:var(--ac)}.sw2 input:checked+i::after{transform:translateX(16px)}',
+    '.mglabel{font-size:12px;color:var(--mut);margin:10px 6px 6px}.mgseg{display:flex;flex-wrap:wrap;gap:5px;padding:0 4px}',
+    '.mgseg button{background:var(--s2);border:1px solid var(--bd);color:var(--tx2);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}.mgseg button.on{background:var(--ac);border-color:var(--ac);color:var(--onac);font-weight:700}',
+    '.mgnote{font-size:12px;color:var(--mut);margin:10px 6px 2px}',
+    '.gtabs{display:flex;gap:4px;padding:0 20px;border-bottom:1px solid var(--o2c2838,#2c2838)}',
+    '.gtabs button{position:relative;background:none;border:0;color:var(--mut);font-weight:700;font-size:14px;padding:11px 12px;cursor:pointer;transition:color .15s}.gtabs button:hover{color:var(--tx)}',
+    '.gtabs button.on{color:var(--tx)}.gtabs button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--ac)}',
+    '.gtabs button.dot::before{content:"";position:absolute;top:10px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--ac)}',
+    '.gpane{padding:18px 20px;overflow:auto}.gpane.hidden,.covers.hidden{display:none}',
+    '.gnote{width:100%;min-height:220px;box-sizing:border-box;background:var(--s1);border:1px solid var(--bd);border-radius:14px;color:var(--tx);padding:14px 16px;font:14px/1.6 inherit;resize:vertical;outline:none;transition:border-color .15s}.gnote:focus{border-color:var(--ac)}',
+    '.gsaved{height:16px;font-size:12px;color:var(--mut);margin-top:6px}',
+    '.ginfos{display:grid;gap:14px}.ginfo{background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:14px 16px}',
+    '.ginfo h4{margin:0 0 10px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}.gicredit{margin-top:10px;font-size:11px;color:var(--mut2)}.gicredit a,.gmore,.gwr a{color:var(--ac)}',
+    '.gfacts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-bottom:10px}.gfacts span{background:var(--s2);border-radius:10px;padding:8px 10px;font-size:12.5px;color:var(--tx)}.gfacts b{display:block;font-size:10.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-bottom:2px}',
+    '.gtext{margin:0 0 8px;font-size:13.5px;line-height:1.6;color:var(--tx2)}',
+    '.gshots{display:flex;gap:12px;overflow-x:auto;padding-bottom:4px}.gshots figure{margin:0;flex:none}.gshots img{height:150px;border-radius:10px;background:var(--bg3);cursor:zoom-in;display:block;transition:transform .18s}.gshots img:hover{transform:scale(1.03)}.gshots figcaption{font-size:11px;color:var(--mut);margin-top:5px;text-align:center}',
+    '.gwr{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13px;color:var(--tx2)}.gwrt{font-size:26px;font-weight:800;color:var(--tx);font-variant-numeric:tabular-nums;letter-spacing:-.01em}',
+    '.qlist{display:grid;gap:6px;max-height:260px;overflow:auto}.qrow{display:flex;justify-content:space-between;align-items:center;gap:8px;background:var(--s2);border-radius:9px;padding:6px 6px 6px 10px;font-size:13px}',
+    '.qbtns{display:flex;justify-content:space-between;align-items:center;margin-top:10px}',
+    '.chip,.card,.cover,.big,.ghost,.gbtn,.cf,.x{transition:background .16s,border-color .16s,box-shadow .18s,transform .16s,filter .16s}',
+    '.chip:not(.on):hover{background:var(--o2a2636,#2a2636)}.card{border-radius:14px}.card:hover{box-shadow:0 12px 28px #0007}',
+    '.big:hover{filter:brightness(1.07)}.big:active,.ghost:active,.chip:active{transform:scale(.97)}.x:hover{color:var(--tx)}',
+    '.panel{backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);animation:cgfade .16s ease-out}.panel.panel{padding:3vh 3vw}.panel .box{border-radius:20px;animation:cgpop .2s cubic-bezier(.2,.9,.3,1.2);width:100%;max-width:1900px;height:100%;max-height:100%}',
+    '.box>.covers,.box>.gpane{flex:1;min-height:0}.panel .cwrap{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.panel .cover img{width:100%;max-height:56vh;object-fit:contain;background:var(--bg3)}',
+    '.panel .cover:only-child{display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-auto-rows:min-content;column-gap:18px;row-gap:10px;align-items:start}',
+    '.panel .cover:only-child>:first-child{grid-row:1/span 8}.panel .cover:only-child>img{max-height:calc(100vh - 290px);height:auto}.gnote{min-height:calc(100% - 30px)}.gpane:has(.gnote){display:flex;flex-direction:column}.gpane .gnote{flex:1}',
+    '.cover{border-radius:14px}.cover:hover{border-color:var(--o3a3548,#3a3548);box-shadow:0 10px 24px #0005}.cover img{border-radius:8px}',
+    '@keyframes cgfade{from{opacity:0}to{opacity:1}}@keyframes cgpop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}',
     '.hovpv{position:fixed;z-index:65;width:300px;background:var(--s1);border:1px solid var(--bd);border-radius:12px;overflow:hidden;box-shadow:0 18px 50px #000a;pointer-events:none;opacity:0;transform:scale(.97);transition:opacity .15s,transform .15s}',
     '.hovpv.on{opacity:1;transform:none}.hovpv .pv{border-bottom:1px solid var(--bd)}.hovpv .pv img{object-fit:contain}.hvt{padding:7px 10px;font-size:12.5px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.styles{position:fixed;z-index:60;width:min(420px,calc(100vw - 24px));background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:14px;box-shadow:0 20px 60px #0008;transform-origin:var(--arrow) 0;animation:cgdrop .14s ease-out}',
@@ -1407,7 +1830,7 @@
     '.cover img.zoom{cursor:zoom-in}.ver{color:var(--o6f6980,#6f6980);font-size:12px}',
     '.lightbox{position:fixed;inset:0;z-index:70;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;cursor:zoom-out}',
     '.lightbox img{max-width:100%;max-height:calc(100% - 30px);object-fit:contain;box-shadow:0 10px 50px #000}.lbhint{color:#bbb;font-size:12px;margin-top:8px}',
-    '.cbtns{display:flex;gap:8px}.cbtns .big{flex:1}.big.alt{background:var(--o2e2940,#2e2940);color:#fff;border:1px solid var(--o4a4360,#4a4360)}',
+    '.cbtns{display:flex;gap:8px}.cbtns .big{flex:1}.cbtns .big.sq{flex:0 0 44px;padding:0;font-size:20px}.big.alt{background:var(--o2e2940,#2e2940);color:#fff;border:1px solid var(--o4a4360,#4a4360)}',
     '.big:hover{background:var(--offe066,#ffe066)}',
     'footer{margin-top:auto;padding:14px 22px;background:var(--o100e16,#100e16);color:var(--o8e889e,#8e889e);font-size:12px;border-top:1px solid var(--o241f2e,#241f2e);display:flex;gap:16px;align-items:center;justify-content:space-between}',
     'footer a{color:var(--offd23f,#ffd23f)}',
@@ -1441,6 +1864,7 @@
       '.chip{padding:6px 11px;font-size:12px;flex:none}' +
       '.recent{padding:2px 10px 6px}.rc{max-width:160px;font-size:11px;padding:4px 9px}.bar{padding:2px 12px;min-height:34.19px;flex-wrap:wrap;gap:6px}.status,.offtoggle{font-size:11px}' +
       '.grid{grid-template-columns:1fr 1fr;gap:7px;padding:4px 10px 14px}' +
+      '.panel .cover:only-child{display:flex}.panel .cover:only-child>img{max-height:50vh}.panel.panel{padding:0}.panel .box{border-radius:0;max-width:none}.gtabs{padding:0 8px}.gpane{padding:12px}.colbar{padding:0 10px 8px}.colstats{display:none}.mgpill{padding:5px 10px;font-size:11.5px}.box{animation:none}' +
       '.card.haspic{padding:0 0 8px}.card.haspic .row,.card.haspic .title{padding:0 8px}' +
       '.card{min-height:58px;padding:8px 10px;gap:5px;border-radius:10px}.card:hover{transform:none}.title{font-size:12.5px;line-height:1.25}.plat{font-size:10px;padding:1px 6px}' +
       '.more{padding:8px 20px;font-size:13px}' +

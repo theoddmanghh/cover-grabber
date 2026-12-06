@@ -10,6 +10,8 @@ Made with **[Claude](https://claude.ai)**.
 > Cover Grabber is an unofficial fan tool and is not affiliated with The Cover Project.
 > Game artwork, logos and trademarks belong to their respective owners.
 > Please [support The Cover Project](https://www.thecoverproject.net).
+>
+> Game info also comes from these free community projects: descriptions from **[Wikipedia](https://www.wikipedia.org)** (CC BY-SA) and **[Wikidata](https://www.wikidata.org)** (CC0), screenshots and box art from the **[libretro thumbnails](https://github.com/libretro-thumbnails/libretro-thumbnails)** project (RetroArch community), and world records from **[speedrun.com](https://www.speedrun.com)**. Thanks to all of them.
 
 ## Download
 
@@ -35,6 +37,9 @@ Get everything from the [Releases](../../releases) page:
 - Ads and trackers blocked; game lists and previews cached for speed
 - **Print at real size**: the Windows app prints through the normal Windows print window, drawing the cover at its exact size (phones and browsers get an exact-size PDF). Prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
 - **Cover preview on hover** (optional pictures on every card), and **9 styles**: Original (default), Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy, Sunset
+- **📚 My games**: owned / wishlist / play status, private notes, *missing covers*, stats, backup and restore
+- **About · Screenshots · World record** for each game, from Wikipedia/Wikidata, the libretro thumbnails project and speedrun.com
+- **🖨 Print sheet**: print several covers at real size in one PDF, with fronts sharing pages
 - **Favourites** ⭐, **recently viewed**, ← / → to flip between games
 - Smarter search ("spiderman" finds *Spider-Man*, `&` = "and"), press Enter to open the top result, `/` to jump to search
 - Click a cover to see it full size, or **copy the picture** to paste anywhere
