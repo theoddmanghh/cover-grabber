@@ -505,7 +505,9 @@
   async function resolvePlatforms(initialLinks) {
     var cached = await cacheGet('catIds');
     var map = matchPlatforms(initialLinks || []);
-    if (Object.keys(map).length < PLATFORMS.length) {
+    var known = await lrKnown();
+    var needed = PLATFORMS.filter(function (p) { return !(LR[p.key] && known[p.key]); }).length;
+    if (Object.keys(map).filter(function (k) { return !known[k]; }).length < needed) {
       setStatus('Finding consoles on The Cover Project…');
       for (var path of ['/', '/view.php']) {
         try {
@@ -513,7 +515,7 @@
           var links2 = collectCatLinks(r.doc); state._links = (state._links || []).concat(links2);
           var m2 = matchPlatforms(links2);
           for (var k in m2) if (!map[k]) map[k] = m2[k];
-          if (Object.keys(map).length === PLATFORMS.length) break;
+          if (Object.keys(map).filter(function (k) { return !known[k]; }).length >= needed) break;
         } catch (e) { if (e.verify) return needVerify(); }
       }
     }
@@ -571,13 +573,33 @@
     return loadingP[k];
   }
   async function loadGames2(k) {
-    await loadGames3(k);
-    if (!OFFLINE && (!state.games[k] || !state.games[k].length) && LR[k]) {
-      try {
-        var lr = await lrGames(k);
-        if (lr.length) { state.games[k] = lr; state.srcLr[k] = true; }
-      } catch (e) { }
+    if (!OFFLINE && LR[k]) {
+      var known = (await lrKnown())[k];
+      if (known) { // The Cover Project had nothing for this console last time: go straight to libretro
+        if (await useLr(k)) {
+          if (Date.now() - known > 7 * 864e5) loadGames3(k).then(function () { // weekly quiet re-check
+            if (state.games[k] && state.games[k].length && !state.games[k][0].lr) { delete state.srcLr[k]; lrForget(k); render(); }
+            else if (!state.games[k] || !state.games[k].length) useLr(k);
+          }, function () { });
+          return;
+        }
+      }
     }
+    await loadGames3(k);
+    if (!OFFLINE && (!state.games[k] || !state.games[k].length) && LR[k]) { if (await useLr(k)) lrRemember(k); }
+  }
+  var lrKnownP = null;
+  function lrKnown() { if (!lrKnownP) lrKnownP = cacheGet('srcLr').then(function (v) { return v && typeof v === 'object' ? v : {}; }, function () { return {}; }); return lrKnownP; }
+  function lrRemember(k) { lrKnown().then(function (m) { m[k] = Date.now(); cachePut('srcLr', m); }); }
+  function lrForget(k) { lrKnown().then(function (m) { delete m[k]; cachePut('srcLr', m); }); }
+  async function useLr(k) {
+    var show = state.platform === k || state.platform === 'all';
+    if (show) setStatus('Loading the ' + label(k) + ' list from libretro thumbnails…');
+    try {
+      var lr = await lrGames(k);
+      if (lr.length) { state.games[k] = lr; state.srcLr[k] = true; return true; }
+    } catch (e) { if (show) toast('Could not load ' + label(k) + ' from libretro: ' + e.message); }
+    return false;
   }
   async function loadGames3(k) {
     var cached = await cacheGet('games_' + k);
