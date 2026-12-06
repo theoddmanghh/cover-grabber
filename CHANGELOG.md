@@ -4,6 +4,12 @@ Newest first. Each version also lists problems that were found in it and fixed l
 
 ## 1.8.0
 **My games, game info from the community, and print sheets** 📚🖼🏃
+
+> **⚠ Consoles that don't fully work yet**
+> - **PS2: not included.** We couldn't get it working: no free source had full covers (back, spine and front) for the whole PS2 library, so PS2 is left out until a proper source is found.
+> - **Consoles The Cover Project has no covers for** only get **front box art** (from the libretro thumbnails project), not full printable covers. The banner at the top of the console's page tells you when this happens.
+> - **Full covers from the LaunchBox Games Database** (PS1, N64, GameCube, original Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and haven't been fully tested. Some games won't find a match, and those fall back to front art.
+
 - **📚 My games:** mark games as *Owned* or *Wishlist*, set a play status (*Playing, Beaten, 100%, Backlog*) and keep **private notes** per game. Open the new **My games** tab to see them, with a *Show* filter (including **Missing covers**: owned games you haven't printed a cover for), stats per console, and **back up / restore** to a file. Saved only on your device.
 - **Cleaner game window:** a **＋ My games** pill in the header, and tabs for **Covers · About · Notes**. The window fills most of the screen, and **every cover is shown in rows**, never one giant cover.
 - **📖 About this game:** a short description, release year, developer, publisher and genre, from **Wikipedia** and **Wikidata**.

@@ -2,6 +2,11 @@
 
 Read this before reporting a problem. Most of these are expected, and most have an easy fix.
 
+**Consoles that don't fully work yet**
+- **PS2 isn't included.** We couldn't find a free source with full covers for every PS2 game, so it's left out for now.
+- **Some consoles only have front covers.** If The Cover Project has nothing for a console, the app shows front box art from libretro instead, and the console's banner says so. Fronts can still be printed at the case's front size.
+- **LaunchBox full covers for older consoles** (PS1, N64, GameCube, Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and not fully tested; some games won't match.
+
 **Installing**
 - **Windows says "Windows protected your PC".** The app isn't code-signed (that costs money), so SmartScreen warns about it. Click **More info → Run anyway**.
 - **Android blocks the APK or Play Protect warns.** Allow *Install unknown apps* for your browser/Files app, then tap **Install anyway**. Needs Android 10 or newer.
