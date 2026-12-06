@@ -1070,6 +1070,14 @@
     });
     return out;
   }
+  // A tight name key so the same game matches across sites: "Ratchet _ Clank (USA)" = "RATCHET & CLANK",
+  // "Soulcalibur II" = "SOUL CALIBUR II", "Godfather, The - The Game" = "THE GODFATHER: THE GAME".
+  function pdcKey(s) {
+    s = String(s || '').replace(/\([^)]*\)|\[[^\]]*\]/g, ' ').toLowerCase()
+      .replace(/^(.*?), (the|a|an)\b/, '$2 $1').replace(/[&_+]/g, ' and ').replace(/\bthe\b|\ba\b|\ban\b/g, ' ')
+      .replace(/\b(vol|volume)\.?\s*/g, 'vol').replace(/\bpart\b/g, '');
+    return s.normalize ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '') : s.replace(/[^a-z0-9]/g, '');
+  }
   async function pdcGames(k) {
     var lists = await Promise.all(PDC[k].map(function (L) {
       return cached('pdc_' + k + '_' + L.region, 14, async function () { return pdcParse(await getHtml(PDC_SITE + L.list), L.region); })
@@ -1077,12 +1085,12 @@
     }));
     var lr = []; try { lr = await lrGames(k); } catch (e) { }
     var byKey = {}, order = [];
-    lr.forEach(function (g) { var key = looseName(g.lr); byKey[key] = g; order.push(key); });
+    lr.forEach(function (g) { var key = pdcKey(g.lr); if (byKey[key]) return; byKey[key] = g; order.push(key); });
     lists.forEach(function (rows) {
       rows.forEach(function (r) {
-        var key = looseName(r.title); if (!key) return;
+        var key = pdcKey(r.title); if (!key) return;
         var g = byKey[key];
-        if (!g) { g = byKey[key] = { id: 'pdc-' + key.replace(/ /g, '-'), t: pdcPretty(r.title), p: k }; order.push(key); }
+        if (!g) { g = byKey[key] = { id: 'pdc-' + key, t: pdcPretty(r.title), p: k }; order.push(key); }
         (g.pdc = g.pdc || []).push({ serial: r.serial, region: r.region });
       });
     });
