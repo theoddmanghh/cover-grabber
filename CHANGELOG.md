@@ -10,7 +10,13 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - **🖼 Screenshots:** box art, title screen and in-game shots from the **libretro thumbnails** project (the RetroArch community). When The Cover Project has no picture for a card, its libretro box art is shown instead.
 - **🏃 World record:** the current world-record time and runner for the game's main category, from **speedrun.com**.
 - **🖨 Print sheet:** tap **＋** next to Print on any cover to collect several, then print them all as one PDF at real size, with thin cut lines. Covers that fit together share a page, and **Fronts only** puts 2 fronts on each page. Printed covers are ticked off in My games.
-- **More modern feel:** smoother hover and open animations, softer rounded cards and a blurred background behind windows, with the same layout and colours.
+- **🎨 Brand-new modern design:**
+  - A **sidebar** with your library (All games, Favourites, My games), the main consoles with game counts, and every extra console in tidy expandable groups.
+  - A slim **top bar** with a big search box.
+  - A big **box-art grid** that fills the screen, with each card showing the front of the cover like a game library.
+  - Smooth animations, and the game window fills most of the screen.
+  - On phones, the sidebar becomes a scrolling row.
+  - Every style (Original, Midnight, Wii, Xbox…) still works.
 
 ## 1.7.1
 **Cover maker: pictures line up with the case**
