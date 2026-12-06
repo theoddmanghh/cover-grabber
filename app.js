@@ -329,6 +329,7 @@
     ]);
     if (state.onlyOffline) ui.offToggle.firstChild.checked = true;
     ui.bulk = el('button', { class: 'ghost sm2 hidden', onclick: bulkSave });
+    ui.style = el('button', { class: 'ghost sm2', title: 'Change how the app looks', text: '🎨 Style', onclick: function (e) { e.stopPropagation(); openStyles(); } });
     ui.recent = el('div', { class: 'recent hidden' });
 
     var modeBtn = OFFLINE
@@ -357,13 +358,12 @@
       ]),
       el('span', { class: 'ver' }, ['v' + APP_VERSION + ' · ',
         el('a', { href: '#', text: 'What\'s new', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/CHANGELOG.md'); } }), ' · ',
-        el('a', { href: '#', text: 'Known issues', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } }), ' · ',
-        el('a', { href: '#', text: '🎨 Style', onclick: function (e) { e.preventDefault(); openStyles(); } })]),
+        el('a', { href: '#', text: 'Known issues', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } })]),
       el('button', { class: 'ghost sm2', text: '🩺 Test connection', onclick: function (e) { selfTest(e.currentTarget); } }),
       el('a', { href: '#', class: 'support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })
     ]);
 
-    ui.root.append(header, ui.chips, el('div', { class: 'bar' }, [ui.status, ui.bulk, ui.offToggle]), ui.recent, ui.grid, ui.more, footer, ui.panel, ui.toast);
+    ui.root.append(header, ui.chips, el('div', { class: 'bar' }, [ui.status, ui.bulk, ui.style, ui.offToggle]), ui.recent, ui.grid, ui.more, footer, ui.panel, ui.toast);
     document.body.appendChild(ui.root);
 
     ui.search.addEventListener('input', function () { state.query = ui.search.value; state.shown = 240; render(); });
@@ -707,8 +707,19 @@
 
   function openStyles() {
     var old = ui.root.querySelector('.styles'); if (old) { old.remove(); return; }
-    var box = el('div', { class: 'styles', 'data-cg': '1' });
-    box.appendChild(el('div', { class: 'sth' }, [el('b', { text: '🎨 Style' }), el('button', { class: 'x', text: '✕', onclick: function () { box.remove(); } })]));
+    var box = el('div', { class: 'styles', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
+    function place() {
+      var r = ui.style.getBoundingClientRect(), w = Math.min(420, innerWidth - 24);
+      box.style.top = (r.bottom + 8) + 'px';
+      box.style.left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12)) + 'px';
+      var arrow = r.left + r.width / 2 - parseFloat(box.style.left);
+      box.style.setProperty('--arrow', Math.max(18, Math.min(w - 18, arrow)) + 'px');
+    }
+    function closeIt() { box.remove(); document.removeEventListener('click', closeIt); removeEventListener('resize', place); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') closeIt(); }
+    setTimeout(function () { document.addEventListener('click', closeIt); document.addEventListener('keydown', esc); }, 0);
+    addEventListener('resize', place);
+    box.appendChild(el('div', { class: 'sth' }, [el('b', { text: '🎨 Style' }), el('button', { class: 'x', text: '✕', onclick: closeIt })]));
     var grid = el('div', { class: 'stg' });
     Object.keys(THEMES).forEach(function (k) {
       var t = THEMES[k];
@@ -728,6 +739,7 @@
     box.appendChild(el('label', { class: 'stck' }, [ck, ' Show cover pictures on the game cards (changes the card layout)']));
     box.appendChild(el('div', { class: 'stck', style: 'margin-top:4px;font-size:12px', text: 'Tip: hover over any game to preview its cover.' }));
     ui.root.appendChild(box);
+    place();
   }
   function renderRecent() {
     ui.recent.innerHTML = '';
@@ -1369,7 +1381,9 @@
     '@keyframes cgsh{0%{background-position:100% 0}100%{background-position:-100% 0}}',
     '.hovpv{position:fixed;z-index:65;width:300px;background:var(--s1);border:1px solid var(--bd);border-radius:12px;overflow:hidden;box-shadow:0 18px 50px #000a;pointer-events:none;opacity:0;transform:scale(.97);transition:opacity .15s,transform .15s}',
     '.hovpv.on{opacity:1;transform:none}.hovpv .pv{border-bottom:1px solid var(--bd)}.hovpv .pv img{object-fit:contain}.hvt{padding:7px 10px;font-size:12.5px;font-weight:600;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.styles{position:fixed;right:18px;bottom:64px;z-index:60;width:min(420px,calc(100vw - 24px));background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:14px;box-shadow:0 20px 60px #0008}',
+    '.styles{position:fixed;z-index:60;width:min(420px,calc(100vw - 24px));background:var(--s1);border:1px solid var(--bd);border-radius:16px;padding:14px;box-shadow:0 20px 60px #0008;transform-origin:var(--arrow) 0;animation:cgdrop .14s ease-out}',
+    '.styles::before{content:"";position:absolute;top:-7px;left:calc(var(--arrow) - 7px);width:12px;height:12px;background:var(--s1);border-left:1px solid var(--bd);border-top:1px solid var(--bd);transform:rotate(45deg)}',
+    '@keyframes cgdrop{from{opacity:0;transform:translateY(-6px) scale(.98)}to{opacity:1;transform:none}}',
     '.sth{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:15px}',
     '.stg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}',
     '.sw{background:none;border:2px solid transparent;border-radius:12px;padding:4px;color:var(--tx);cursor:pointer}.sw.on{border-color:var(--ac)}.sw:hover{border-color:var(--bd2)}',
@@ -1427,7 +1441,7 @@
       '.chip{padding:6px 11px;font-size:12px;flex:none}' +
       '.recent{padding:2px 10px 6px}.rc{max-width:160px;font-size:11px;padding:4px 9px}.bar{padding:2px 12px;min-height:34.19px;flex-wrap:wrap;gap:6px}.status,.offtoggle{font-size:11px}' +
       '.grid{grid-template-columns:1fr 1fr;gap:7px;padding:4px 10px 14px}' +
-      '.card.haspic{padding:0 0 8px}.card.haspic .row,.card.haspic .title{padding:0 8px}.styles{right:12px;bottom:12px}' +
+      '.card.haspic{padding:0 0 8px}.card.haspic .row,.card.haspic .title{padding:0 8px}' +
       '.card{min-height:58px;padding:8px 10px;gap:5px;border-radius:10px}.card:hover{transform:none}.title{font-size:12.5px;line-height:1.25}.plat{font-size:10px;padding:1px 6px}' +
       '.more{padding:8px 20px;font-size:13px}' +
       '.panel{padding:0;align-items:stretch}.box{border-radius:0;width:100%;max-height:none;height:100%;border:0}' +
