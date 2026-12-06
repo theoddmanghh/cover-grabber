@@ -2,8 +2,9 @@
 
 # Cover Grabber
 
-A small Windows app for finding, downloading and remixing printable game covers from
+A small app for Windows, Mac, Linux and Android for finding, downloading, remixing and printing game covers from
 **[The Cover Project](https://www.thecoverproject.net)**, all in one window, with no Google searching.
+Made with **[Claude](https://claude.ai)**.
 
 > All cover art comes from The Cover Project, made and shared for free by its community.
 > Cover Grabber is an unofficial fan tool and is not affiliated with The Cover Project.
