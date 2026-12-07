@@ -1013,6 +1013,54 @@
     if (bestS - second < 0.5) return null; // two games fit about as well: don't guess
     return best;
   }
+  function addedRow(x) {
+    var row = el('div', { class: 'qrow' }, [el('span', { text: x.g.t + '  ·  ' + label(x.g.p) }),
+      el('button', { class: 'x', title: 'Undo', text: '↶', onclick: function () {
+        if (x.was) { state.col[gkey(x.g)] = x.was; cachePut('collection', state.col); } else colSet(x.g, { owned: false });
+        row.remove(); updateNavCounts(); if (state.platform === 'col') render();
+      } })]);
+    return row;
+  }
+  // after a scan: type the name of anything it didn't find (e.g. games with logo-only titles) and add it in one tap
+  function missedBox(I, out, seen) {
+    var box = el('div', { class: 'missed' });
+    var res = el('div', { class: 'missres' });
+    var inp = el('input', { type: 'search', class: 'missin', placeholder: 'Missed one? Type its name…' });
+    var all = null;
+    function games() {
+      if (all) return all;
+      all = []; Object.keys(I.idx).forEach(function (k) { I.idx[k].forEach(function (g) { all.push(g); }); });
+      all.forEach(function (g) { g._lc = g._lc || String(g.t).toLowerCase(); });
+      return all;
+    }
+    var t = null;
+    inp.oninput = function () {
+      clearTimeout(t); t = setTimeout(function () {
+        res.innerHTML = '';
+        var q = inp.value.toLowerCase().trim(); if (q.length < 2) return;
+        var words = q.split(/\s+/), hits = [];
+        var list = games();
+        for (var i = 0; i < list.length && hits.length < 8; i++) {
+          var g = list[i]; if (seen[gkey(g)]) continue;
+          if (words.every(function (w) { return g._lc.indexOf(w) >= 0; })) hits.push(g);
+        }
+        hits.sort(function (x, y) { return (x._lc.indexOf(q) === 0 ? 0 : 1) - (y._lc.indexOf(q) === 0 ? 0 : 1) || x.t.length - y.t.length; });
+        if (!hits.length) { res.appendChild(el('p', { class: 'muted', style: 'font-size:12px;margin:4px 2px', text: 'No game with that name on the chosen consoles.' })); return; }
+        hits.forEach(function (g) {
+          res.appendChild(el('button', { class: 'missit', text: '＋ ' + g.t + '  ·  ' + label(g.p), onclick: function () {
+            seen[gkey(g)] = 1;
+            var x = { g: g, was: colGet(g) }; colSet(g, { owned: true });
+            out.insertBefore(addedRow(x), box);
+            inp.value = ''; res.innerHTML = ''; inp.focus();
+            updateNavCounts(); if (state.platform === 'col') render();
+          } }));
+        });
+      }, 150);
+    };
+    box.append(inp, res);
+    setTimeout(function () { try { inp.focus(); } catch (e) { } }, 50);
+    return box;
+  }
   function openAddTool(mode) {
     var old = ui.root.querySelector('.addtool'); if (old) old.remove();
     var box = el('div', { class: 'qpanel styles addtool', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
@@ -1070,14 +1118,8 @@
         });
         out.classList.remove('hidden');
         if (!added.length) out.appendChild(el('p', { class: 'muted', text: 'No games recognised.' + (mode === 'barcode' && texts.length ? ' The barcode said: ' + texts.join(' / ') : '') }));
-        added.forEach(function (x) {
-          var row = el('div', { class: 'qrow' }, [el('span', { text: x.g.t + '  ·  ' + label(x.g.p) }),
-            el('button', { class: 'x', title: 'Undo', text: '↶', onclick: function () {
-              if (x.was) { state.col[gkey(x.g)] = x.was; cachePut('collection', state.col); } else colSet(x.g, { owned: false });
-              row.remove(); updateNavCounts(); if (state.platform === 'col') render();
-            } })]);
-          out.appendChild(row);
-        });
+        added.forEach(function (x) { out.appendChild(addedRow(x)); });
+        if (mode !== 'list') { var mb = missedBox(I, out, seen); out.appendChild(mb); setTimeout(function () { try { mb.scrollIntoView({ block: 'nearest' }); } catch (e) { } }, 60); }
         status.textContent = 'Added ' + added.length + ' game' + (added.length === 1 ? '' : 's') + ' to My games as Owned' + (mode !== 'barcode' ? ' (from ' + texts.length + ' line' + (texts.length === 1 ? '' : 's') + ' read)' : '') + '. Tap ↶ to undo one.';
         updateNavCounts(); if (state.platform === 'col') render();
       } catch (e) { status.textContent = '⚠ ' + (e.message || e); }
@@ -2424,7 +2466,9 @@
     '.addtool{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
     '.addtool .addplats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.addtool .addplats .chip{padding:5px 10px}',
     '.addtool .addta{width:100%;min-height:150px;resize:vertical;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;padding:10px;font:inherit;margin-bottom:10px}',
-    '.addtool .addprev{display:block;max-width:100%;max-height:200px;margin:8px 0;border-radius:8px}.addtool > .ghost{margin-bottom:10px;width:100%}.addtool .big{width:100%}',
+    '.addtool .missed{margin-top:10px}.addtool .missin{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;font:inherit}',
+    '.addtool .missres{display:flex;flex-direction:column;gap:4px;margin-top:6px}.addtool .missit{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;background:var(--o2a2636,#2a2636);font-size:13px}.addtool .missit:hover{background:var(--o34303f,#34303f)}',
+    '.addtool .addprev{display:block;max-width:100%;max-height:140px;margin:8px 0;border-radius:8px}.addtool > .ghost{margin-bottom:10px;width:100%}.addtool .big{width:100%}',
     '*{box-sizing:border-box}',
     'html,body{margin:0;background:var(--o15131c,#15131c);color:var(--of2f0f7,#f2f0f7);font:14px/1.4 "Segoe UI",system-ui,sans-serif;height:100%}',
     '.hidden{display:none!important}',
