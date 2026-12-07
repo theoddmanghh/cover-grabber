@@ -1011,19 +1011,24 @@
     var img = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('could not open that photo')); }; i.src = URL.createObjectURL(file); });
     var max = 2400, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
     var w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
-    function turned(deg) {
-      var c = document.createElement('canvas'), x = c.getContext('2d');
-      if (deg % 180) { c.width = h; c.height = w; } else { c.width = w; c.height = h; }
+    function turned(deg, scale, filt) {
+      var sw = w * scale, sh = h * scale, c = document.createElement('canvas'), x = c.getContext('2d');
+      if (deg % 180) { c.width = sh; c.height = sw; } else { c.width = sw; c.height = sh; }
       x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); // the reader needs a solid background
-      x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+      x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); if (filt) x.filter = filt; x.drawImage(img, -sw / 2, -sh / 2, sw, sh);
       return c;
     }
-    var worker = await Tesseract.createWorker('eng', 1, { logger: function (m) { if (m.status === 'recognizing text') step('Reading the spines… ' + Math.round(m.progress * 100) + '%'); } });
-    var lines = [];
+    var worker = await Tesseract.createWorker('eng', 1);
+    var lines = [], up = Math.min(2, 3200 / Math.max(w, h));
+    // each spine direction is read three ways (as is, enlarged in grey, and as scattered text) because light and dark spines read differently
+    var passes = [[-90, 1, '', '4'], [-90, up, 'grayscale(1) contrast(1.3)', '4'], [-90, up, 'grayscale(1) contrast(1.3)', '11'],
+      [90, 1, '', '4'], [90, up, 'grayscale(1) contrast(1.3)', '4'], [90, up, 'grayscale(1) contrast(1.3)', '11'], [0, 1, '', '11']];
     try {
-      await worker.setParameters({ tessedit_pageseg_mode: '4' }); // lines of text in columns: what a turned shelf looks like
-      for (var d of [-90, 90, 0]) {
-        var r = await worker.recognize(turned(d));
+      for (var pi = 0; pi < passes.length; pi++) {
+        var P = passes[pi];
+        step('Reading the spines… ' + Math.round(pi / passes.length * 100) + '%');
+        await worker.setParameters({ tessedit_pageseg_mode: P[3] });
+        var r = await worker.recognize(turned(P[0], P[1], P[2]));
         var ls = String(r.data.text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(function (l) { return l.replace(/[^a-z0-9]/gi, '').length >= 4; });
         ls.forEach(function (l) { lines.push(l); });
         for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + ' ' + ls[i + 1]); // a title split over two lines
