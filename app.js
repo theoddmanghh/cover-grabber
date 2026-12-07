@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.1';
+  var APP_VERSION = '1.8.2';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -393,11 +393,12 @@
     });
 
     buildChips();
+    if (!onLocal) setTimeout(checkUpdate, 4000);
     requestAnimationFrame(function () { requestAnimationFrame(hideSplash); });
     window.__cgToast = toast;
     window.__cgSaveBlob = saveBlobNative;
 
-    try { var lt = localStorage.getItem('cg_theme'); if (lt) applyTheme(lt); state.pics = localStorage.getItem('cg_pics') !== '0'; } catch (e) { }
+    try { var lt = localStorage.getItem('cg_theme'); if (lt) applyTheme(lt); state.pics = localStorage.getItem('cg_pics') !== '0'; state.shelfView = localStorage.getItem('cg_shelf') === '1'; } catch (e) { }
     cacheGet('theme').then(function (t) { if (t && THEMES[t] && t !== state.theme) applyTheme(t); }, function () { });
     cacheGet('pics').then(function (v) { if (v === 'off' && state.pics) { state.pics = false; render(); } }, function () { });
     var extrasReady = cacheGet('extraPlats').then(function (ce) { if (ce && ce.length && !(state.extra && state.extra.length)) setExtras(ce); }, function () { });
@@ -729,6 +730,7 @@
       return;
     }
     setStatus(list.length.toLocaleString() + ' game' + (list.length === 1 ? '' : 's') + (state.query ? ' found' : ''));
+    if (state.platform === 'col' && state.shelfView) { renderShelf(list); return; }
     var frag = document.createDocumentFragment();
     list.slice(0, state.shown).forEach(function (g) {
       var p = platOf(g.p) || { color: '#888', label: g.p };
@@ -870,7 +872,10 @@
       var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
       var pop = el('div', { class: 'mgpop menu', 'data-cg': '1' });
       function close() { pop.remove(); document.removeEventListener('click', close); }
-      pop.append(el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
+      pop.append(el('button', { class: 'mi', text: '📥  Import a list of games…', onclick: function () { close(); openAddTool('list'); } }),
+        el('button', { class: 'mi', text: '📷  Scan a shelf photo (preview)…', onclick: function () { close(); openAddTool('shelf'); } }),
+        el('button', { class: 'mi', text: '🔎  Scan a barcode (preview)…', onclick: function () { close(); openAddTool('barcode'); } }),
+        el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
         el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } }));
       ui.root.appendChild(pop);
       var r = more.getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(10, r.right - 230) + 'px';
@@ -879,7 +884,195 @@
     ui.colbar.append(el('div', { class: 'colrow' }, [
       el('label', { class: 'colshow' }, ['Show', sel]),
       el('span', { class: 'colstats', text: owned.length + ' owned · ' + printed + ' of ' + owned.length + ' covers printed' + (top ? ' · ' + top : '') }),
+      el('button', { class: 'ghost colview' + (state.shelfView ? ' on' : ''), title: 'Show My games as spines on a shelf', text: state.shelfView ? '▦ Cards' : '📚 Shelf view', onclick: function () { state.shelfView = !state.shelfView; try { localStorage.setItem('cg_shelf', state.shelfView ? '1' : '0'); } catch (e) { } render(); } }),
       more]));
+  }
+  // ----- adding games in bulk: a pasted list, a shelf photo (text recognition) or a barcode photo -----
+  function loadScript(url, test) {
+    if (test()) return Promise.resolve();
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = url; s.async = true; s.setAttribute('data-cg', '1');
+      s.onload = function () { test() ? res() : rej(new Error('could not start ' + url)); };
+      s.onerror = function () { rej(new Error('could not download the reader (are you online?)')); };
+      (document.head || document.documentElement).appendChild(s);
+    });
+  }
+  var PLAT_WORDS = /\b(nintendo|switch|wii ?u?|ds|3ds|gamecube|playstation ?\d?|ps ?\d|psp|vita|xbox( ?(360|one|series ?[xs]))?|sega|pc|dvd|blu-?ray|game|video ?game|edition|platinum|greatest hits|essentials|player'?s choice|nintendo selects)\b/gi;
+  function hintPlatform(text) {
+    var t = String(text || '').toLowerCase(), all = PLATFORMS.concat(state.extra || []);
+    for (var i = 0; i < all.length; i++) if (all[i].re && all[i].re.test(t)) return all[i].key;
+    return null;
+  }
+  // index every game of the chosen consoles by a tight name key
+  async function gameIndex(keys, onStep) {
+    var idx = {}, n = 0;
+    for (var i = 0; i < keys.length; i++) {
+      if (onStep) onStep('Loading ' + label(keys[i]) + ' games… (' + (i + 1) + '/' + keys.length + ')');
+      try { if (!state.games[keys[i]] || !state.games[keys[i]].length) await loadGames(keys[i]); } catch (e) { }
+      (state.games[keys[i]] || []).forEach(function (g) {
+        var k = pdcKey(g.t); if (k.length < 3) return;
+        (idx[k] = idx[k] || []).push(g); n++;
+      });
+    }
+    var list = Object.keys(idx).sort(function (x, y) { return y.length - x.length; }); // longest names first
+    return { idx: idx, keys: list, count: n };
+  }
+  // find the game a piece of text names: exact name, or a long game name found inside the text
+  function matchText(text, I, platHint) {
+    // try the text as written, then without console words ("Halo 3 Xbox 360" → "Halo 3"), since some game names contain them ("Mario Kart Wii")
+    var ks = [pdcKey(text), pdcKey(String(text || '').replace(PLAT_WORDS, ' '))].filter(function (k, i, arr) { return k.length >= 4 && arr.indexOf(k) === i; });
+    if (!ks.length) return null;
+    function pick(arr) { if (!arr) return null; return (platHint && findIn(arr, function (g) { return g.p === platHint; })) || arr[0]; }
+    for (var j = 0; j < ks.length; j++) if (I.idx[ks[j]]) return pick(I.idx[ks[j]]);
+    for (var i = 0; i < I.keys.length; i++) {
+      var gk = I.keys[i]; if (gk.length < 7) break;
+      for (var m = 0; m < ks.length; m++) if (ks[m].indexOf(gk) >= 0 && gk.length >= ks[m].length * 0.6) return pick(I.idx[gk]);
+    }
+    return null;
+  }
+  function openAddTool(mode) {
+    var old = ui.root.querySelector('.addtool'); if (old) old.remove();
+    var box = el('div', { class: 'qpanel styles addtool', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
+    function close() { box.remove(); }
+    var titles = { list: '📥 Import a list of games', shelf: '📷 Scan a shelf photo  ·  Preview', barcode: '🔎 Scan a barcode  ·  Preview' };
+    box.appendChild(el('div', { class: 'sth' }, [el('b', { text: titles[mode] }), el('button', { class: 'x', text: '✕', onclick: close })]));
+    var help = {
+      list: 'Paste one game per line (or a spreadsheet column / CSV). Matching games are added to My games as Owned.',
+      shelf: 'Take a clear, straight-on photo of your shelf with the spines readable, then pick it here. Cover Grabber reads the spine text and adds the games it recognises as Owned. Preview: it can miss games or misread a spine, so check the list it shows.',
+      barcode: 'Take a photo of the barcode on the back of a game box. Cover Grabber reads it, looks the product up, and adds the game as Owned. Preview: not every barcode is in the lookup database.'
+    };
+    box.appendChild(el('p', { class: 'muted', style: 'font-size:12px;margin:4px 0 8px', text: help[mode] }));
+    // which consoles to look in
+    var avail = PLATFORMS.concat(state.extra || []).filter(function (p) { return !p.hidden; });
+    var picked = {}; var guess = state.platform && platOf(state.platform) ? [state.platform] : PLATFORMS.map(function (p) { return p.key; });
+    guess.forEach(function (k) { picked[k] = true; });
+    var chipsRow = el('div', { class: 'addplats' });
+    avail.forEach(function (p) {
+      var b = el('button', { class: 'chip' + (picked[p.key] ? ' on' : ''), text: p.label, onclick: function () { picked[p.key] = !picked[p.key]; b.classList.toggle('on', !!picked[p.key]); } });
+      chipsRow.appendChild(b);
+    });
+    box.appendChild(el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:4px', text: 'Look for games on:' }));
+    box.appendChild(chipsRow);
+    var input;
+    if (mode === 'list') { input = el('textarea', { class: 'addta', placeholder: 'Mario Kart Wii\nHalo 3\nThe Last of Us…' }); box.appendChild(input); }
+    else {
+      input = el('input', { type: 'file', accept: 'image/*' }); input.setAttribute('capture', 'environment'); input.style.display = 'none';
+      var pickB = el('button', { class: 'ghost', text: mode === 'shelf' ? '📷 Choose or take a shelf photo' : '📷 Choose or take a barcode photo', onclick: function () { input.click(); } });
+      var prev = el('img', { class: 'addprev hidden' });
+      input.onchange = function () { var f = input.files && input.files[0]; if (f) { prev.src = URL.createObjectURL(f); prev.classList.remove('hidden'); pickB.textContent = '📷 ' + f.name; } };
+      box.append(input, pickB, prev);
+    }
+    var status = el('p', { class: 'muted addstatus', style: 'font-size:12px' }), out = el('div', { class: 'qlist hidden' });
+    var go = el('button', { class: 'big', text: mode === 'list' ? 'Add games' : 'Scan and add', onclick: async function () {
+      var keys = Object.keys(picked).filter(function (k) { return picked[k]; });
+      if (!keys.length) { status.textContent = 'Pick at least one console.'; return; }
+      go.disabled = true; out.innerHTML = ''; out.classList.add('hidden');
+      try {
+        var texts = [], hint = null;
+        if (mode === 'list') {
+          texts = String(input.value || '').split(/\r?\n/).map(function (l) { return l.split(/[,;\t]/)[0].replace(/^["']|["']$/g, '').trim(); }).filter(Boolean);
+          if (!texts.length) throw new Error('paste some game names first');
+        } else {
+          var file = input.files && input.files[0]; if (!file) throw new Error('choose a photo first');
+          texts = mode === 'shelf' ? await readShelf(file, function (s) { status.textContent = s; }) : await readBarcode(file, function (s) { status.textContent = s; });
+          if (mode === 'barcode') hint = hintPlatform(texts.join(' '));
+          if (!texts.length) throw new Error(mode === 'shelf' ? 'no readable text found. Try a closer, sharper photo with good light' : 'no barcode found. Try a sharper photo, straight on');
+        }
+        var I = await gameIndex(keys, function (s) { status.textContent = s; });
+        status.textContent = 'Matching…';
+        var added = [], seen = {};
+        texts.forEach(function (t) {
+          var g = matchText(t, I, hint); if (!g || seen[gkey(g)]) return; seen[gkey(g)] = 1;
+          var was = colGet(g); colSet(g, { owned: true }); added.push({ g: g, was: was, from: t });
+        });
+        out.classList.remove('hidden');
+        if (!added.length) out.appendChild(el('p', { class: 'muted', text: 'No games recognised.' + (mode === 'barcode' && texts.length ? ' The barcode said: ' + texts.join(' / ') : '') }));
+        added.forEach(function (x) {
+          var row = el('div', { class: 'qrow' }, [el('span', { text: x.g.t + '  ·  ' + label(x.g.p) }),
+            el('button', { class: 'x', title: 'Undo', text: '↶', onclick: function () {
+              if (x.was) { state.col[gkey(x.g)] = x.was; cachePut('collection', state.col); } else colSet(x.g, { owned: false });
+              row.remove(); updateNavCounts(); if (state.platform === 'col') render();
+            } })]);
+          out.appendChild(row);
+        });
+        status.textContent = 'Added ' + added.length + ' game' + (added.length === 1 ? '' : 's') + ' to My games as Owned' + (mode !== 'barcode' ? ' (from ' + texts.length + ' line' + (texts.length === 1 ? '' : 's') + ' read)' : '') + '. Tap ↶ to undo one.';
+        updateNavCounts(); if (state.platform === 'col') render();
+      } catch (e) { status.textContent = '⚠ ' + (e.message || e); }
+      go.disabled = false;
+    } });
+    box.append(go, status, out);
+    ui.root.appendChild(box);
+    if (input && input.focus && mode === 'list') input.focus();
+  }
+  // Shelf photo → lines of text. Spines are sideways, so the photo is read turned both ways.
+  async function readShelf(file, step) {
+    step('Downloading the text reader (first time only, about 10 MB)…');
+    await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js', function () { return !!window.Tesseract; });
+    var img = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('could not open that photo')); }; i.src = URL.createObjectURL(file); });
+    var max = 2400, s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    var w = Math.round(img.naturalWidth * s), h = Math.round(img.naturalHeight * s);
+    function turned(deg) {
+      var c = document.createElement('canvas'), x = c.getContext('2d');
+      if (deg % 180) { c.width = h; c.height = w; } else { c.width = w; c.height = h; }
+      x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
+      return c;
+    }
+    var worker = await Tesseract.createWorker('eng', 1, { logger: function (m) { if (m.status === 'recognizing text') step('Reading the spines… ' + Math.round(m.progress * 100) + '%'); } });
+    var lines = [];
+    try {
+      for (var d of [90, -90, 0]) {
+        var r = await worker.recognize(turned(d));
+        (r.data.lines || []).forEach(function (l) { if (l.confidence > 45 && l.text.replace(/[^a-z0-9]/gi, '').length >= 4) lines.push(l.text.trim()); });
+        // a spine sometimes splits into words: also try neighbouring lines joined
+        var ls = (r.data.lines || []).map(function (l) { return l.text.trim(); });
+        for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + ' ' + ls[i + 1]);
+      }
+    } finally { await worker.terminate(); }
+    return lines;
+  }
+  // Barcode photo → product name (UPC/EAN lookup)
+  async function readBarcode(file, step) {
+    step('Reading the barcode…');
+    var code = null;
+    var img = await new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i); }; i.onerror = function () { rej(new Error('could not open that photo')); }; i.src = URL.createObjectURL(file); });
+    if ('BarcodeDetector' in window) {
+      try { var bd = new BarcodeDetector({ formats: ['ean_13', 'upc_a', 'upc_e', 'ean_8'] }); var r = await bd.detect(img); if (r[0]) code = r[0].rawValue; } catch (e) { }
+    }
+    if (!code) {
+      step('Downloading the barcode reader (first time only)…');
+      await loadScript('https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js', function () { return !!window.ZXing; });
+      var hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_E]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      var reader = new ZXing.BrowserMultiFormatReader(hints);
+      for (var sc of [1, 0.6, 1.6]) {
+        try {
+          var c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * sc); c.height = Math.round(img.naturalHeight * sc);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          var res = await reader.decodeFromImageUrl(c.toDataURL('image/png')); if (res) { code = res.getText(); break; }
+        } catch (e) { }
+      }
+    }
+    if (!code) return [];
+    step('Found barcode ' + code + '. Looking it up…');
+    var j = await getJSON('https://api.upcitemdb.com/prod/trial/lookup?upc=' + encodeURIComponent(code), 15000).catch(function () { return null; });
+    var items = (j && j.items) || [];
+    if (!items.length) throw new Error('barcode ' + code + ' isn\'t in the lookup database');
+    return items.map(function (it) { return [it.title, it.category, it.brand].filter(Boolean).join(' '); }).concat(items.map(function (it) { return it.title; }));
+  }
+  // My games as a shelf: each game is a spine, grouped by console like a real shelf
+  function renderShelf(list) {
+    var by = {}; list.forEach(function (g) { (by[g.p] = by[g.p] || []).push(g); });
+    Object.keys(by).sort(function (x, y) { return label(x).localeCompare(label(y)); }).forEach(function (k) {
+      var p = platOf(k) || { color: '#888', label: k };
+      var row = el('div', { class: 'shelfrow' });
+      by[k].sort(function (x, y) { return x.t.localeCompare(y.t); }).forEach(function (g) {
+        var e = colGet(g) || {};
+        row.appendChild(el('button', { class: 'spine' + (e.printed ? ' done' : ''), title: g.t + (e.printed ? ' · cover printed' : ''), style: '--sc:' + p.color, onclick: function () { openGame(g); } }, [
+          el('span', { class: 'sptag', text: p.label }), el('span', { class: 'sptitle', text: g.t })]));
+      });
+      ui.grid.appendChild(el('div', { class: 'shelf' }, [el('div', { class: 'shelfhd', text: p.label + '  ·  ' + by[k].length }), row, el('div', { class: 'shelfboard' })]));
+    });
+    ui.more.style.display = 'none';
   }
   function exportCol() {
     var data = JSON.stringify({ app: 'Cover Grabber', version: APP_VERSION, saved: new Date().toISOString(), games: state.col }, null, 1);
@@ -1933,6 +2126,43 @@
     toast('Saved ' + n + ' games for offline');
   }
 
+  // "New version available": compares this app's version with the newest GitHub release (checked at most once a day).
+  function verParts(v) {
+    var p = String(v || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10); });
+    if (p.length < 2 || p.some(isNaN)) return null;
+    if (p[0] === 8 && p[1] === 0 && p[2] === 1) p = [1, 8, 1]; // the 1.8.1 release was tagged 8.0.1 by mistake
+    if (p[0] > 3) return null; // ignore odd tags
+    while (p.length < 3) p.push(0);
+    return p;
+  }
+  function verNewer(a, b) { // is a newer than b?
+    var x = verParts(a), y = verParts(b); if (!x || !y) return false;
+    for (var i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; }
+    return false;
+  }
+  async function checkUpdate() {
+    try {
+      var last = +localStorage.getItem('cg_updchk') || 0, skip = localStorage.getItem('cg_updskip') || '';
+      var rel = null;
+      if (Date.now() - last < 864e5) { try { rel = JSON.parse(localStorage.getItem('cg_updrel') || 'null'); } catch (e) { } }
+      if (!rel) {
+        var list = await getJSON('https://api.github.com/repos/theoddmanghh/cover-grabber/releases?per_page=10', 15000);
+        list = (list || []).filter(function (r) { return !r.draft && !r.prerelease && verParts(r.tag_name); });
+        list.sort(function (p, q) { return verNewer(p.tag_name, q.tag_name) ? -1 : verNewer(q.tag_name, p.tag_name) ? 1 : 0; });
+        rel = list[0] ? { tag: list[0].tag_name, url: list[0].html_url } : null;
+        localStorage.setItem('cg_updchk', String(Date.now())); localStorage.setItem('cg_updrel', JSON.stringify(rel));
+      }
+      if (!rel || !verNewer(rel.tag, APP_VERSION) || skip === rel.tag || document.querySelector('.upd')) return;
+      var v = verParts(rel.tag).join('.');
+      var bar = el('div', { class: 'upd', 'data-cg': '1' }, [
+        el('span', { text: '⬆ Cover Grabber ' + v + ' is out (you have ' + APP_VERSION + ').' }),
+        el('button', { class: 'big', text: 'Download', onclick: function () { openExternal(rel.url); } }),
+        el('button', { class: 'ghost', text: 'Later', onclick: function () { bar.remove(); } }),
+        el('button', { class: 'ghost', text: 'Skip this version', onclick: function () { localStorage.setItem('cg_updskip', rel.tag); bar.remove(); } })
+      ]);
+      document.body.appendChild(bar);
+    } catch (e) { dlog('update check', String(e)); }
+  }
   function openExternal(u) {
     if (native('cgOpenURL')) window.cgOpenURL(u); else window.open(u, '_blank');
   }
@@ -2024,7 +2254,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
-    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame, pdcGames: pdcGames },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame, pdcGames: pdcGames, verNewer: verNewer, checkUpdate: checkUpdate, readShelf: readShelf, readBarcode: readBarcode, matchText: matchText, pdcKey: pdcKey },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
@@ -2088,6 +2318,20 @@
   var CSS = [
     ':root{--bg:#15131c;--bg2:#1a1722;--bg3:#0c0b10;--s1:#211e2b;--s2:#2a2636;--bd:#34303f;--bd2:#4a4360;--tx:#f2f0f7;--tx2:#ddd9e8;--mut:#9d97ad;--mut2:#6f6a7d;--ac:#ffd23f;--ac2:#ffe066;--h1:#ffcf1f;--h2:#ffb703;--onac:#1d1a24;--inbg:#fffbea;--acA:#ffd23f55;--onacA:#1d1a2422}',
     ':root{color-scheme:dark}',
+    '.upd{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:9000;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 32px);background:var(--o211e2b,#211e2b);border:1px solid var(--offd23f,#ffd23f);border-radius:14px;padding:10px 12px 10px 16px;box-shadow:0 10px 40px #0009;color:var(--of2f0f7,#f2f0f7);font-weight:600}',
+    '.upd .big{padding:8px 14px}.upd .ghost{padding:8px 12px}',
+    '.shelf{grid-column:1/-1;margin:0 0 18px}.shelfhd{font-weight:700;color:var(--o9d97ad,#9d97ad);margin:0 0 6px 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}',
+    '.shelfrow{display:flex;flex-wrap:wrap;align-items:flex-end;gap:3px;padding:0 6px}',
+    '.shelfboard{height:10px;border-radius:3px;background:linear-gradient(#5a4632,#3b2d20);box-shadow:0 4px 10px #0007;margin-top:-1px}',
+    '.spine{all:unset;cursor:pointer;box-sizing:border-box;width:34px;height:190px;border-radius:3px 3px 0 0;background:#111;border-top:14px solid var(--sc);display:flex;flex-direction:column;align-items:center;overflow:hidden;box-shadow:inset -3px 0 0 #ffffff10,inset 3px 0 0 #00000040;transition:transform .12s}',
+    '.spine:hover{transform:translateY(-6px)}.spine.done{background:#18171d}.spine:focus-visible{outline:2px solid var(--offd23f,#ffd23f)}',
+    '.spine .sptag{font-size:8px;font-weight:800;color:#fff;margin-top:-12px;line-height:10px;white-space:nowrap;max-width:32px;overflow:hidden}',
+    '.spine .sptitle{writing-mode:vertical-rl;font-size:11px;font-weight:700;color:#eee;padding:8px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:170px}',
+    '.colview.on{outline:1px solid var(--offd23f,#ffd23f)}',
+    '.addtool{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
+    '.addtool .addplats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.addtool .addplats .chip{padding:5px 10px}',
+    '.addtool .addta{width:100%;min-height:150px;resize:vertical;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;padding:10px;font:inherit;margin-bottom:10px}',
+    '.addtool .addprev{display:block;max-width:100%;max-height:200px;margin:8px 0;border-radius:8px}.addtool > .ghost{margin-bottom:10px;width:100%}.addtool .big{width:100%}',
     '*{box-sizing:border-box}',
     'html,body{margin:0;background:var(--o15131c,#15131c);color:var(--of2f0f7,#f2f0f7);font:14px/1.4 "Segoe UI",system-ui,sans-serif;height:100%}',
     '.hidden{display:none!important}',

@@ -50,6 +50,23 @@
     PRINT_CASES.forEach(function (c) { if (c.disc) return; var d = Math.abs(c.w / c.h - ratio); if (d < bd) { bd = d; best = c; } });
     return best ? best.key : (preferKey || 'dvd');
   }
+  // A round disc sticker (117 mm, 41 mm centre hole) from the cover's front art, with thin cut circles.
+  function discLabel(src, s) {
+    return loadImg(src).then(function (im) {
+      var D = 1382, c = document.createElement('canvas'); c.width = c.height = D; // 300 dpi
+      var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, D, D);
+      var sx = im.naturalWidth * s.x0, sw = im.naturalWidth * (s.x1 - s.x0), sh = im.naturalHeight;
+      var k = Math.max(D / sw, D / sh), dw = sw * k, dh = sh * k;
+      x.save(); x.beginPath(); x.arc(D / 2, D / 2, D / 2 - 2, 0, Math.PI * 2); x.clip();
+      x.drawImage(im, sx, 0, sw, sh, (D - dw) / 2, (D - dh) / 2, dw, dh); x.restore();
+      var hole = D * 41 / 117 / 2;
+      x.fillStyle = '#fff'; x.beginPath(); x.arc(D / 2, D / 2, hole, 0, Math.PI * 2); x.fill();
+      x.strokeStyle = '#999'; x.lineWidth = 2;
+      x.beginPath(); x.arc(D / 2, D / 2, D / 2 - 2, 0, Math.PI * 2); x.stroke();
+      x.beginPath(); x.arc(D / 2, D / 2, hole, 0, Math.PI * 2); x.stroke();
+      return new Promise(function (r) { c.toBlob(function (b) { r(URL.createObjectURL(b)); }, 'image/jpeg', 0.95); });
+    });
+  }
   function printDialog(src, opts) {
     opts = opts || {};
     var css = document.getElementById('cg-pd-css');
@@ -77,16 +94,36 @@
     var adj = 100; try { adj = parseFloat(localStorage.getItem('cg_print_scale')) || 100; } catch (e) { }
     var frontOnly = !!opts.srcIsFront;
     function spineOf() { var c = CASES.find(function (x) { return x.key === cur.key; }); return c && !c.frontOnly ? c.spine : 0; }
+    var part = 'whole'; // whole · front · spine · disc
     function outSize() {
       var w = cur.w, h = cur.h, sp = spineOf();
-      if (frontOnly && sp) w = Math.round((w - sp) / 2 * 10) / 10;
+      if (part === 'disc') { w = 117; h = 117; }
+      else if (part === 'spine' && sp) w = sp;
+      else if (frontOnly && sp) w = Math.round((w - sp) / 2 * 10) / 10;
       return { w: Math.round(w * adj / 100 * 10) / 10, h: Math.round(h * adj / 100 * 10) / 10 };
     }
+    // the slice of the picture that gets printed, as fractions of its width
+    function slice() {
+      var sp = spineOf(), back = sp ? (cur.w - sp) / 2 / cur.w : 0;
+      if (opts.srcIsFront || !sp) return { x0: 0, x1: 1 };
+      if (part === 'spine') return { x0: back, x1: back + sp / cur.w };
+      if (part === 'disc' || frontOnly) return { x0: back + sp / cur.w, x1: 1 };
+      return { x0: 0, x1: 1 };
+    }
+    var qWarn = document.createElement('div'); qWarn.className = 'warn';
     function show() {
       var o = outSize();
       sz.textContent = 'Prints at ' + o.w + ' × ' + o.h + ' mm (' + Math.round(o.w) / 10 + ' × ' + Math.round(o.h) / 10 + ' cm)' + (adj !== 100 ? ' · adjusted ' + adj + '%' : '');
-      if (foRow) foRow.style.display = spineOf() ? '' : 'none';
+      if (foRow) foRow.style.display = spineOf() && part !== 'spine' && part !== 'disc' ? '' : 'none';
+      // quality check: how many pixels per inch the picture has at this size
+      if (pv.naturalWidth) {
+        var s = slice(), px = pv.naturalWidth * (s.x1 - s.x0), dpi = Math.round(px / (o.w / 25.4));
+        qWarn.textContent = dpi < 120 ? '⚠ This picture is low resolution for this size (about ' + dpi + ' dpi), so it will print noticeably blurry.'
+          : dpi < 200 ? 'ℹ This picture is about ' + dpi + ' dpi at this size: fine for most people, slightly soft up close.' : '';
+        qWarn.style.color = dpi < 120 ? '#ff9db0' : '#cfc9e0';
+      }
     }
+    pv.addEventListener('load', function () { show(); });
     var foRow = null;
     if (!opts.fixed) {
       var lab = document.createElement('div'); lab.textContent = 'Case size'; lab.style.margin = '0 0 4px'; box.appendChild(lab);
@@ -104,6 +141,15 @@
     fo.onchange = function () { frontOnly = fo.checked; show(); };
     if (opts.srcIsFront) { fo.checked = true; foRow.style.display = 'none'; }
     box.appendChild(foRow);
+    // what to print: the whole cover, or just one part of it
+    var partRow = document.createElement('div'); partRow.style.margin = '6px 0';
+    var partSel = document.createElement('select');
+    [['whole', 'Whole cover'], ['spine', 'Spine only (a strip for the shelf)'], ['disc', 'Disc label (round sticker, 117 mm)']].forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; partSel.appendChild(o); });
+    partSel.onchange = function () { part = partSel.value; show(); };
+    var plab = document.createElement('div'); plab.textContent = 'Print'; plab.style.margin = '0 0 4px';
+    partRow.appendChild(plab); partRow.appendChild(partSel); box.appendChild(partRow);
+    if (opts.srcIsFront) partSel.removeChild(partSel.options[1]); // no spine in a front-only picture
+    box.appendChild(qWarn);
     var winPrint = typeof window.cgPrintImage === 'function';
     var ownPrint = typeof window.cgPrintPlaced === 'function' && typeof window.cgPrinters === 'function';
     var hasPdf = typeof window.cgOpenPdf === 'function';
@@ -172,6 +218,11 @@
     var ck = document.createElement('label'); ck.className = 'ck';
     var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Corner cut marks (PDF)'));
     box.appendChild(ck);
+    var bk = document.createElement('label'); bk.className = 'ck';
+    var bcb = document.createElement('input'); bcb.type = 'checkbox'; bcb.checked = lsGet('cg_bleed', false);
+    bcb.onchange = function () { lsSet('cg_bleed', bcb.checked); };
+    bk.appendChild(bcb); bk.appendChild(document.createTextNode('3 mm bleed: extra picture past the cut marks, so a slightly crooked cut leaves no white edge (PDF)'));
+    box.appendChild(bk);
     var tip = document.createElement('div'); tip.className = 'tip';
     tip.innerHTML = (winPrint
       ? 'Opens the normal Windows print window. The cover is drawn onto the paper at exactly this size, so nothing can stretch it. '
@@ -186,11 +237,18 @@
     row.appendChild(no); row.appendChild(go); box.appendChild(row);
     function close() { wrap.remove(); }
     no.onclick = close; wrap.onclick = function (e) { if (e.target === wrap) close(); };
-    go.onclick = function () {
-      if (useOwn && own) { own.print(); return; }
+    go.onclick = async function () {
+      var o = outSize();
+      if (part === 'disc') {
+        close();
+        try { await printExact(await discLabel(src, slice()), 117, 117, { title: (opts.title || 'Game') + ' disc label', paper: paper, marks: false, mode: 'pdf' }); }
+        catch (e) { toast('Could not print: ' + (e && e.message || e)); }
+        return;
+      }
+      if (useOwn && own && part === 'whole') { own.print(); return; }
       close();
-      var o = outSize(), sp = spineOf();
-      printExact(src, o.w, o.h, { frac: (frontOnly && sp && !opts.srcIsFront) ? (cur.w - sp) / 2 / cur.w : 1, title: opts.title, paper: paper, marks: cb.checked, mode: mode })
+      var s = slice(), whole = s.x0 === 0 && s.x1 === 1;
+      printExact(src, o.w, o.h, { frac: whole ? 1 : s, title: opts.title + (part === 'spine' ? ' spine' : ''), paper: paper, marks: cb.checked, bleed: bcb.checked, mode: part === 'spine' ? 'pdf' : mode })
         .then(function () { if (opts.onPrinted) opts.onPrinted(); })
         .catch(function (e) { toast('Could not print: ' + (e && e.message || e)); });
     };
@@ -356,15 +414,25 @@
     document.body.appendChild(wrap);
   }
   // Picture -> JPEG bytes (optionally only the right-hand "front" part of a wrap).
-  function toJpeg(src, frac) {
+  // frac: a number = keep the right-hand part (the front); or { x0, x1 } = keep that slice (e.g. the spine).
+  // bleed: { mm, wmm } = add that much extra picture around the edges (edge pixels stretched outward).
+  function toJpeg(src, frac, bleed) {
     return new Promise(function (res, rej) {
       var im = new Image();
       im.onload = function () {
-        var W = im.naturalWidth, H = im.naturalHeight, sw = Math.round(W * (frac || 1));
-        var k = Math.min(1, 5000 / Math.max(sw, H)), c = document.createElement('canvas');
-        c.width = Math.round(sw * k); c.height = Math.round(H * k);
+        var W = im.naturalWidth, H = im.naturalHeight, sx, sw;
+        if (frac && typeof frac === 'object') { sx = Math.round(W * frac.x0); sw = Math.max(1, Math.round(W * (frac.x1 - frac.x0))); }
+        else { sw = Math.round(W * (frac || 1)); sx = W - sw; }
+        var k = Math.min(1, 5000 / Math.max(sw, H)), cw = Math.round(sw * k), ch = Math.round(H * k);
+        var bp = bleed && bleed.mm ? Math.max(1, Math.round(bleed.mm * cw / bleed.wmm)) : 0;
+        var c = document.createElement('canvas');
+        c.width = cw + 2 * bp; c.height = ch + 2 * bp;
         var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
-        x.drawImage(im, W - sw, 0, sw, H, 0, 0, c.width, c.height);
+        x.drawImage(im, sx, 0, sw, H, bp, bp, cw, ch);
+        if (bp) { // stretch the outermost pixels out into the bleed so a slightly-off cut shows picture, not white
+          x.drawImage(c, bp, bp, cw, 1, bp, 0, cw, bp); x.drawImage(c, bp, bp + ch - 1, cw, 1, bp, bp + ch, cw, bp);
+          x.drawImage(c, bp, 0, 1, c.height, 0, 0, bp, c.height); x.drawImage(c, bp + cw - 1, 0, 1, c.height, bp + cw, 0, bp, c.height);
+        }
         c.toBlob(function (b) { b ? res({ blob: b, w: c.width, h: c.height }) : rej(new Error('could not prepare the picture')); }, 'image/jpeg', 0.95);
       };
       im.onerror = function () { rej(new Error('the image would not load')); };
@@ -373,7 +441,7 @@
   }
   var PAPERS = { a4: [595.28, 841.89], letter: [612, 792] };
   // One-page PDF: the picture at exactly wmm x hmm, centred on A4/Letter, with corner crop marks.
-  async function makePdf(jpg, pxW, pxH, wmm, hmm, paper, marks, cal) {
+  async function makePdf(jpg, pxW, pxH, wmm, hmm, paper, marks, cal, bleedMm) {
     var bytes = new Uint8Array(await jpg.arrayBuffer());
     var pw = wmm / 25.4 * 72, ph = hmm / 25.4 * 72, P = PAPERS[paper] || PAPERS.a4;
     var page = pw >= ph ? [P[1], P[0]] : [P[0], P[1]];
@@ -386,10 +454,14 @@
       pw = pw / cal.sx; ph = ph / cal.sy; ox = nl * k; oy = page[1] - nt * k - ph;
     }
     var content = 'q ' + pw.toFixed(3) + ' 0 0 ' + ph.toFixed(3) + ' ' + ox.toFixed(3) + ' ' + oy.toFixed(3) + ' cm /Im0 Do Q\n';
-    if (marks) content += '0.4 w 0.55 G ' + [[ox, oy], [ox + pw, oy], [ox, oy + ph], [ox + pw, oy + ph]].map(function (p) {
-      var sx = p[0] === ox ? -1 : 1, sy = p[1] === oy ? -1 : 1;
-      return (p[0] + sx * 3) + ' ' + p[1] + ' m ' + (p[0] + sx * 14) + ' ' + p[1] + ' l S ' + p[0] + ' ' + (p[1] + sy * 3) + ' m ' + p[0] + ' ' + (p[1] + sy * 14) + ' l S';
-    }).join(' ') + '\n';
+    if (marks) {
+      var bx = (bleedMm || 0) / 25.4 * 72 * (pw / (wmm / 25.4 * 72) || 1), by = (bleedMm || 0) / 25.4 * 72 * (ph / (hmm / 25.4 * 72) || 1);
+      var tx0 = ox + bx, ty0 = oy + by, tx1 = ox + pw - bx, ty1 = oy + ph - by, gap = 3 + Math.max(bx, by); // marks sit at the cut, outside the picture
+      content += '0.4 w 0.55 G ' + [[tx0, ty0], [tx1, ty0], [tx0, ty1], [tx1, ty1]].map(function (p) {
+        var sx = p[0] === tx0 ? -1 : 1, sy = p[1] === ty0 ? -1 : 1;
+        return (p[0] + sx * gap) + ' ' + p[1] + ' m ' + (p[0] + sx * (gap + 11)) + ' ' + p[1] + ' l S ' + p[0] + ' ' + (p[1] + sy * gap) + ' m ' + p[0] + ' ' + (p[1] + sy * (gap + 11)) + ' l S';
+      }).join(' ') + '\n';
+    }
     var enc = new TextEncoder(), parts = [], offs = [], len = 0;
     function push(x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; }
     function obj(n, body) { offs[n] = len; push(n + ' 0 obj\n'); body(); push('\nendobj\n'); }
@@ -411,7 +483,9 @@
   // Send to the printer with nothing allowed to resize it.
   async function printExact(src, wmm, hmm, o) {
     o = o || {};
-    var j = await toJpeg(src, o.frac);
+    var bl = o.bleed && o.mode !== 'win' ? 3 : 0;
+    var j = await toJpeg(src, o.frac, bl ? { mm: bl, wmm: wmm } : null);
+    if (bl) { wmm += 2 * bl; hmm += 2 * bl; }
     var title = (o.title || 'Game cover').replace(/[<>:"\/\\|?*]/g, '').slice(0, 60);
     if (o.mode === 'win' && typeof window.cgPrintImage === 'function') { // Windows print window, drawn at exact size
       toast('Opening the print window…');
@@ -420,7 +494,7 @@
       else if (r.indexOf('printed') === 0) toast('Sent to the printer ✔  ' + wmm + ' × ' + hmm + ' mm, centred (' + info + ')');
       return;
     }
-    var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks, o.raw ? null : lsGet(pdfCalKey(o.paper), null));
+    var pdf = await makePdf(j.blob, j.w, j.h, wmm, hmm, o.paper, o.marks, o.raw ? null : lsGet(pdfCalKey(o.paper), null), bl);
     if (typeof window.cgPrintPdf === 'function') { await window.cgPrintPdf(title, await b64Of(pdf), wmm >= hmm); return; } // Android
     if (typeof window.cgOpenPdf === 'function') { // desktop apps: saved and opened in the normal PDF app
       await window.cgOpenPdf(title + ' (print)', await b64Of(pdf));

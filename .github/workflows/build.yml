@@ -89,7 +89,7 @@ jobs:
             <key>CFBundleIdentifier</key><string>net.covergrabber.app</string>
             <key>CFBundleIconFile</key><string>icon</string>
             <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>1.8.1</string>
+            <key>CFBundleShortVersionString</key><string>1.8.2</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>NSHighResolutionCapable</key><true/>
           </dict></plist>
@@ -157,6 +157,15 @@ jobs:
             Cover-Maker.html
             Cover-Grabber-macOS.zip
             Cover-Grabber-Linux.tar.gz
+      - name: Refresh every older release's description too (latest known issues)
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in $(gh api "repos/${{ github.repository }}/releases" --jq '.[].tag_name'); do
+            python3 tools/release-notes.py "$tag" > body.md
+            gh release edit "$tag" --repo "${{ github.repository }}" --notes-file body.md || true
+          done
 
   pages:
     if: github.event_name == 'workflow_dispatch'
