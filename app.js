@@ -922,15 +922,96 @@
   // find the game a piece of text names: exact name, or a long game name found inside the text
   function matchText(text, I, platHint) {
     // try the text as written, then without console words ("Halo 3 Xbox 360" → "Halo 3"), since some game names contain them ("Mario Kart Wii")
-    var ks = [pdcKey(text), pdcKey(String(text || '').replace(PLAT_WORDS, ' '))].filter(function (k, i, arr) { return k.length >= 4 && arr.indexOf(k) === i; });
+    text = String(text || '').replace(/[\u2122\u00ae\u00a9]|\bTM\b/g, ' '); // ™ ® © marks on spines
+    var ks = [pdcKey(text), pdcKey(text.replace(PLAT_WORDS, ' '))].filter(function (k, i, arr) { return k.length >= 4 && arr.indexOf(k) === i; });
     if (!ks.length) return null;
     function pick(arr) { if (!arr) return null; return (platHint && findIn(arr, function (g) { return g.p === platHint; })) || arr[0]; }
     for (var j = 0; j < ks.length; j++) if (I.idx[ks[j]]) return pick(I.idx[ks[j]]);
+    // the whole title with a letter or two misread ("sig Brain Academy for Wii" → Big Brain Academy for Wii)
+    for (var q = 0; q < ks.length; q++) {
+      var kk = ks[q]; if (kk.length < 9) continue;
+      var lim = kk.length >= 18 ? 2 : 1, bestK = null, bestD = lim + 1;
+      for (var z = 0; z < I.keys.length; z++) {
+        var c = I.keys[z]; if (Math.abs(c.length - kk.length) > lim) continue;
+        var dd = editDist(c, kk, lim); if (dd < bestD) { bestD = dd; bestK = c; }
+      }
+      if (bestK) return pick(I.idx[bestK]);
+    }
     for (var i = 0; i < I.keys.length; i++) {
       var gk = I.keys[i]; if (gk.length < 7) break;
       for (var m = 0; m < ks.length; m++) if (ks[m].indexOf(gk) >= 0 && gk.length >= ks[m].length * 0.6) return pick(I.idx[gk]);
     }
-    return null;
+    return matchWords(text, I, platHint);
+  }
+  // Word matching for misread or partly read spines: "sig Brain Academy for Wii" → Big Brain Academy…,
+  // "CITY FoLK" → Animal Crossing: City Folk. Only words that tell games apart count (not "wii", "the"…),
+  // a misread letter is allowed in longer words, and the match has to be clearly the best one.
+  var STOP = { wii: 1, the: 1, for: 1, of: 1, and: 1, a: 1, an: 1, game: 1, games: 1, edition: 1, nintendo: 1, tm: 1, ds: 1, xbox: 1, playstation: 1, sony: 1, sega: 1, microsoft: 1, ps: 1, ps3: 1, ps4: 1, ps5: 1, one: 1, de: 1, la: 1, le: 1, to: 1, in: 1, on: 1, vs: 1, hd: 1, new: 1, super: 1, collection: 1, version: 1, special: 1, deluxe: 1 };
+  function sigWords(s) {
+    return String(s || '').toLowerCase().replace(/[\u2122\u00ae\u00a9]/g, ' ').replace(/\btm\b/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z0-9]+/).filter(function (w) { return w.length >= 3 && !STOP[w]; });
+  }
+  function editDist(a, b, max) { // Levenshtein distance, giving up early once it's over max
+    var prev = [], cur = [], i, j;
+    for (j = 0; j <= b.length; j++) prev[j] = j;
+    for (i = 1; i <= a.length; i++) {
+      cur = [i]; var rowMin = i;
+      for (j = 1; j <= b.length; j++) {
+        cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (cur[j] < rowMin) rowMin = cur[j];
+      }
+      if (rowMin > max) return max + 1;
+      prev = cur;
+    }
+    return prev[b.length];
+  }
+  function near(a, b) { // same word, or one letter off in a word of 5+ letters
+    if (a === b) return true;
+    if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false;
+    var i = 0, j = 0, e = 0;
+    while (i < a.length && j < b.length) {
+      if (a[i] === b[j]) { i++; j++; continue; }
+      if (++e > 1) return false;
+      if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
+    }
+    return e + (a.length - i) + (b.length - j) <= 1;
+  }
+  function wordIndex(I) {
+    if (I.words) return I.words;
+    var W = {};
+    Object.keys(I.idx).forEach(function (k) {
+      I.idx[k].forEach(function (g) {
+        var ws = sigWords(g.t); g._sw = ws;
+        ws.forEach(function (w) { (W[w] = W[w] || []).push(g); });
+      });
+    });
+    I.wordKeys = Object.keys(W);
+    return (I.words = W);
+  }
+  function matchWords(text, I, platHint) {
+    var lw = sigWords(text); if (!lw.length) return null;
+    var W = wordIndex(I), score = new Map();
+    lw.forEach(function (w) {
+      var hits = W[w];
+      if (!hits && w.length >= 5) { // allow one misread letter
+        var near1 = I.wordKeys.filter(function (k) { return k[0] === w[0] || k[1] === w[1] ? near(k, w) : false; });
+        if (near1.length && near1.length <= 3) hits = [].concat.apply([], near1.map(function (k) { return W[k]; }));
+      }
+      if (hits && hits.length <= 60) hits.forEach(function (g) { score.set(g, (score.get(g) || 0) + 1); });
+    });
+    var best = null, bestS = 0, second = 0;
+    score.forEach(function (n, g) {
+      var gw = g._sw.length || 1, cover = n / gw;
+      if (cover < 0.5) return; // most of the game's own words have to be there
+      var s = n + cover + (platHint && g.p === platHint ? 0.1 : 0);
+      if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
+    });
+    if (!best) return null;
+    var n = score.get(best), longest = Math.max.apply(null, best._sw.map(function (w) { return w.length; }));
+    // one word is only enough when it's the game's only telling word and the text says nothing else ("Sports" → Wii Sports)
+    if (n < 2 && !(n === 1 && best._sw.length === 1 && (longest >= 7 || (longest >= 6 && lw.length === 1)))) return null;
+    if (bestS - second < 0.5) return null; // two games fit about as well: don't guess
+    return best;
   }
   function openAddTool(mode) {
     var old = ui.root.querySelector('.addtool'); if (old) old.remove();
@@ -1021,10 +1102,14 @@
       return c;
     }
     var worker = await Tesseract.createWorker('eng', 1);
-    var lines = [], up = Math.min(2, 3200 / Math.max(w, h));
+    var lines = [], up = Math.min(2.2, 4200 / Math.max(w, h));
     // each spine direction is read three ways (as is, enlarged in grey, and as scattered text) because light and dark spines read differently
-    var passes = [[-90, 1, '', '4'], [-90, up, 'grayscale(1) contrast(1.3)', '4'], [-90, up, 'grayscale(1) contrast(1.3)', '11'],
-      [90, 1, '', '4'], [90, up, 'grayscale(1) contrast(1.3)', '4'], [90, up, 'grayscale(1) contrast(1.3)', '11'], [0, 1, '', '11']];
+    var G = 'grayscale(1) contrast(1.3)';
+    // games lying flat (a stack) read as they are; games standing up need the photo turned. Each is read three ways
+    // (as is, enlarged in grey as columns of text, and as scattered text) because light and dark spines read differently.
+    var passes = [[0, 1, '', '11'], [0, up, G, '11'], [0, up, G, '4'],
+      [-90, 1, '', '4'], [-90, up, G, '4'], [-90, up, G, '11'],
+      [90, 1, '', '4'], [90, up, G, '4'], [90, up, G, '11']];
     try {
       for (var pi = 0; pi < passes.length; pi++) {
         var P = passes[pi];
@@ -2138,7 +2223,7 @@
   function verParts(v) {
     var p = String(v || '').replace(/^v/i, '').split('.').map(function (n) { return parseInt(n, 10); });
     if (p.length < 2 || p.some(isNaN)) return null;
-    if (p[0] === 8 && p[1] === 0 && p[2] === 1) p = [1, 8, 1]; // the 1.8.1 release was tagged 8.0.1 by mistake
+    if (p[0] === 8 && ((p[1] === 0 && p[2] === 1) || (p[1] === 1 && p[2] === 0))) p = [1, 8, 1]; // the 1.8.1 release was tagged 8.0.1 / 8.1.0 by mistake
     if (p[0] > 3) return null; // ignore odd tags
     while (p.length < 3) p.push(0);
     return p;

@@ -14,7 +14,7 @@ Newest first. Each version also lists problems that were found in it and fixed l
 - **Quality check before printing:** the print window warns you when a picture is low resolution for the size you're printing (shown in dpi), so you know before you waste ink.
 - **📚 Shelf view in My games:** see your games as spines on a shelf, grouped by console, with each console's colour on top. Click a spine to open the game. Switch with **📚 Shelf view / ▦ Cards**.
 - **📥 Import a list of games:** in My games → **⋯**, paste a list of games (one per line, or a spreadsheet/CSV column). Matching games are added as Owned, with **↶** to undo any of them.
-- **📷 Scan a shelf photo (preview):** take a photo of your shelf; Cover Grabber reads the spines and adds the games it recognises to My games as Owned. Each one can be undone.
+- **📷 Scan a shelf photo (preview):** take a photo of your shelf, standing up or stacked flat; Cover Grabber reads the spines and adds the games it recognises to My games as Owned. Each one can be undone. It copes with misread letters ("sig Brain Academy" → Big Brain Academy) and partly read titles ("CITY FOLK" → Animal Crossing: City Folk). Titles written only as a stylised logo usually can't be read.
 - **🔎 Scan a barcode (preview):** take a photo of the barcode on the back of a game box; Cover Grabber reads it, looks it up and adds the game.
 - **Cleaner app icon:** same idea, tidied up. The controller now sits fully inside the cover, with straighter lines and a softer shadow.
 - **Android:** "choose a file" boxes now work in the Android app (restoring a backup and picking photos).
