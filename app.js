@@ -872,11 +872,11 @@
       var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
       var pop = el('div', { class: 'mgpop menu', 'data-cg': '1' });
       function close() { pop.remove(); document.removeEventListener('click', close); }
-      pop.append(el('button', { class: 'mi', text: '📥  Import a list of games…', onclick: function () { close(); openAddTool('list'); } }),
-        el('button', { class: 'mi', text: '📷  Scan a shelf photo (preview)…', onclick: function () { close(); openAddTool('shelf'); } }),
-        el('button', { class: 'mi', text: '🔎  Scan a barcode (preview)…', onclick: function () { close(); openAddTool('barcode'); } }),
+      [el('button', { class: 'mi', text: '📥  Import a list of games…', onclick: function () { close(); openAddTool('list'); } }),
+        IS_EXT ? null : el('button', { class: 'mi', text: '📷  Scan a shelf photo (preview)…', onclick: function () { close(); openAddTool('shelf'); } }),
+        IS_EXT ? null : el('button', { class: 'mi', text: '🔎  Scan a barcode (preview)…', onclick: function () { close(); openAddTool('barcode'); } }),
         el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
-        el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } }));
+        el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } })].forEach(function (b) { if (b) pop.appendChild(b); });
       ui.root.appendChild(pop);
       var r = more.getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(10, r.right - 230) + 'px';
       setTimeout(function () { document.addEventListener('click', close); }, 0);
@@ -888,6 +888,8 @@
       more]));
   }
   // ----- adding games in bulk: a pasted list, a shelf photo (text recognition) or a barcode photo -----
+  // the browser extension's code can't use the page's downloaded readers, so the photo scans are app-only
+  var IS_EXT = (function () { try { return !!(window.chrome && chrome.runtime && chrome.runtime.id); } catch (e) { return false; } })();
   function loadScript(url, test) {
     if (test()) return Promise.resolve();
     return new Promise(function (res, rej) {

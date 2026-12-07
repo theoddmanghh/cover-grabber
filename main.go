@@ -130,7 +130,7 @@ var adHosts = []string{
 }
 
 // hosts that may run scripts / frames / pages in the app window
-var trustedHosts = []string{"thecoverproject.net", "challenges.cloudflare.com", "cdnjs.cloudflare.com", "127.0.0.1"}
+var trustedHosts = []string{"thecoverproject.net", "challenges.cloudflare.com", "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "tessdata.projectnaptha.com", "127.0.0.1"}
 
 func hostIs(host string, list []string) bool {
 	host = strings.ToLower(host)

@@ -74,7 +74,7 @@
       css = document.createElement('style'); css.id = 'cg-pd-css'; css.setAttribute('data-cg', '1');
       css.textContent = '.cg-pd{position:fixed;inset:0;z-index:2147483600;background:rgba(8,6,14,.72);display:flex;align-items:center;justify-content:center;padding:14px;font:14px/1.45 "Segoe UI",system-ui,sans-serif}' +
         '.cg-pd-box{background:#1b1824;color:#f2f0f7;border:1px solid #3a3450;border-radius:14px;max-width:440px;width:100%;padding:18px;box-shadow:0 20px 60px #0008}' +
-        '.cg-pd h3{margin:0 0 10px;font-size:18px}.cg-pd img.pv{display:block;max-width:100%;max-height:160px;margin:0 auto 12px;border-radius:6px;background:#fff}' +
+        '.cg-pd h3{margin:0 0 10px;font-size:18px}.cg-pd img.pv{display:block;width:auto!important;height:auto!important;max-width:100%;max-height:160px;object-fit:contain;margin:0 auto 12px;border-radius:6px;background:#fff}' +
         '.cg-pd select{width:100%;padding:9px;border-radius:9px;border:1px solid #4a4360;background:#262236;color:#fff;font-size:14px}' +
         '.cg-pd .sz{margin:8px 0;color:#ffd23f;font-weight:600}.cg-pd label.ck{display:flex;gap:8px;align-items:center;margin:8px 0}' +
         '.cg-pd .tip{background:#262236;border-radius:9px;padding:10px;font-size:12.5px;color:#cfc9e0;margin:10px 0}' +
@@ -111,19 +111,32 @@
       return { x0: 0, x1: 1 };
     }
     var qWarn = document.createElement('div'); qWarn.className = 'warn';
+    var origW = 0; // the full picture's width (the preview can change to show just the spine or the disc)
+    // show what will actually print: the whole cover, just the spine strip, or the round disc label
+    var pvToken = 0;
+    function updatePreview() {
+      var t = ++pvToken;
+      if (part === 'disc') discLabel(src, slice()).then(function (u) { if (t === pvToken) pv.src = u; });
+      else if (part === 'spine') loadImg(src).then(function (im) {
+        var s = slice(), c = document.createElement('canvas'), sw = Math.max(1, Math.round(im.naturalWidth * (s.x1 - s.x0)));
+        c.width = sw; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, Math.round(im.naturalWidth * s.x0), 0, sw, im.naturalHeight, 0, 0, sw, im.naturalHeight);
+        if (t === pvToken) pv.src = c.toDataURL('image/jpeg', 0.9);
+      });
+      else if (pv.src !== src) pv.src = src;
+    }
     function show() {
       var o = outSize();
       sz.textContent = 'Prints at ' + o.w + ' × ' + o.h + ' mm (' + Math.round(o.w) / 10 + ' × ' + Math.round(o.h) / 10 + ' cm)' + (adj !== 100 ? ' · adjusted ' + adj + '%' : '');
       if (foRow) foRow.style.display = spineOf() && part !== 'spine' && part !== 'disc' ? '' : 'none';
       // quality check: how many pixels per inch the picture has at this size
-      if (pv.naturalWidth) {
-        var s = slice(), px = pv.naturalWidth * (s.x1 - s.x0), dpi = Math.round(px / (o.w / 25.4));
+      if (origW) {
+        var s = slice(), px = origW * (s.x1 - s.x0), dpi = Math.round(px / (o.w / 25.4));
         qWarn.textContent = dpi < 120 ? '⚠ This picture is low resolution for this size (about ' + dpi + ' dpi), so it will print noticeably blurry.'
           : dpi < 200 ? 'ℹ This picture is about ' + dpi + ' dpi at this size: fine for most people, slightly soft up close.' : '';
         qWarn.style.color = dpi < 120 ? '#ff9db0' : '#cfc9e0';
       }
     }
-    pv.addEventListener('load', function () { show(); });
+    pv.addEventListener('load', function () { if (!origW) { origW = pv.naturalWidth; show(); } });
     var foRow = null;
     if (!opts.fixed) {
       var lab = document.createElement('div'); lab.textContent = 'Case size'; lab.style.margin = '0 0 4px'; box.appendChild(lab);
@@ -133,7 +146,8 @@
       var pick = function (k) { var c = CASES.find(function (x) { return x.key === k; }) || CASES[0]; sel.value = c.key; cur = { w: c.w, h: c.h, key: c.key }; show(); };
       pick(opts.caseKey || 'dvd');
       sel.onchange = function () { pick(sel.value); };
-      pv.onload = function () { if (pv.naturalWidth && !opts.srcIsFront) pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); };
+      var autoPicked = false;
+      pv.onload = function () { if (pv.naturalWidth && !opts.srcIsFront && !autoPicked) { autoPicked = true; pick(caseForImage(pv.naturalWidth / pv.naturalHeight, opts.caseKey)); } };
     } else show();
     box.appendChild(sz);
     foRow = document.createElement('label'); foRow.className = 'ck';
@@ -145,7 +159,7 @@
     var partRow = document.createElement('div'); partRow.style.margin = '6px 0';
     var partSel = document.createElement('select');
     [['whole', 'Whole cover'], ['spine', 'Spine only (a strip for the shelf)'], ['disc', 'Disc label (round sticker, 117 mm)']].forEach(function (x) { var o = document.createElement('option'); o.value = x[0]; o.textContent = x[1]; partSel.appendChild(o); });
-    partSel.onchange = function () { part = partSel.value; show(); };
+    partSel.onchange = function () { part = partSel.value; show(); updatePreview(); };
     var plab = document.createElement('div'); plab.textContent = 'Print'; plab.style.margin = '0 0 4px';
     partRow.appendChild(plab); partRow.appendChild(partSel); box.appendChild(partRow);
     if (opts.srcIsFront) partSel.removeChild(partSel.options[1]); // no spine in a front-only picture

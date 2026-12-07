@@ -1,60 +1,52 @@
+# Cover Grabber app icon: a game case on a yellow tile. Run: python3 make_icon.py
 from PIL import Image, ImageDraw, ImageFilter
-
-S = 1024
-img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-d = ImageDraw.Draw(img)
-
-# Yellow rounded tile with a soft vertical gradient
-tile = Image.new("RGBA", (S, S))
+S=4096  # supersampled, downscaled to 1024
+def rr(d,box,r,fill): d.rounded_rectangle(box,radius=r,fill=fill)
+# background: yellow rounded square with soft vertical gradient
+bg=Image.new('RGBA',(S,S),(0,0,0,0))
+grad=Image.new('RGBA',(S,S)); gd=ImageDraw.Draw(grad)
 for y in range(S):
-    t = y / S
-    r = int(255)
-    g = int(214 - 40 * t)
-    b = int(40 - 30 * t)
-    ImageDraw.Draw(tile).line([(0, y), (S, y)], fill=(r, g, max(b, 0), 255))
-mask = Image.new("L", (S, S), 0)
-ImageDraw.Draw(mask).rounded_rectangle([24, 24, S - 24, S - 24], radius=210, fill=255)
-img.paste(tile, (0, 0), mask)
-d = ImageDraw.Draw(img)
-
-# Game case (tilted slightly via separate layer)
-case = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-c = ImageDraw.Draw(case)
-x0, y0, x1, y1 = 300, 170, 724, 820
-# shadow
-sh = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-ImageDraw.Draw(sh).rounded_rectangle([x0 + 22, y0 + 30, x1 + 22, y1 + 30], radius=40, fill=(120, 70, 0, 120))
-sh = sh.filter(ImageFilter.GaussianBlur(18))
-case.alpha_composite(sh)
-c = ImageDraw.Draw(case)
-c.rounded_rectangle([x0, y0, x1, y1], radius=40, fill=(34, 30, 44, 255))          # case shell
-c.rectangle([x0, y0, x0 + 34, y1 - 10], fill=(22, 20, 30, 255))                     # spine
-c.rounded_rectangle([x0 + 58, y0 + 36, x1 - 30, y1 - 36], radius=22, fill=(255, 255, 255, 255))  # cover sheet
-c.rectangle([x0 + 58, y0 + 36, x1 - 30, y0 + 120], fill=(230, 40, 60, 255))         # top banner
-c.rounded_rectangle([x0 + 58, y0 + 36, x1 - 30, y0 + 70], radius=22, fill=(230, 40, 60, 255))
-c.rounded_rectangle([x0 + 100, y0 + 62, x0 + 300, y0 + 96], radius=17, fill=(255, 255, 255, 230))  # title bar
-
-# Gamepad drawn on the cover
-cx, cy = (x0 + 58 + x1 - 30) // 2, 540
-pad = (40, 40, 52, 255)
-c.rounded_rectangle([cx - 150, cy - 70, cx + 150, cy + 50], radius=60, fill=pad)
-c.ellipse([cx - 170, cy - 40, cx - 60, cy + 120], fill=pad)
-c.ellipse([cx + 60, cy - 40, cx + 170, cy + 120], fill=pad)
+    t=y/S; c=(int(255),int(214-30*t),int(40-30*t)); gd.line([(0,y),(S,y)],fill=c+(255,))
+mask=Image.new('L',(S,S),0); ImageDraw.Draw(mask).rounded_rectangle([96,96,S-96,S-96],radius=900,fill=255)
+bg.paste(grad,(0,0),mask)
+# the game case, drawn upright on its own layer
+W,H=1900,2600
+case=Image.new('RGBA',(W+200,H+200),(0,0,0,0)); d=ImageDraw.Draw(case)
+ox,oy=100,100
+rr(d,[ox,oy,ox+W,oy+H],120,(33,30,43,255))                 # case shell
+d.rectangle([ox,oy,ox+150,oy+H],fill=(22,20,30,255))         # spine edge
+rr(d,[ox,oy,ox+150+120,oy+H],120,(22,20,30,255)); d.rectangle([ox+150,oy,ox+300,oy+H],fill=(33,30,43,255))
+ix0,iy0,ix1,iy1=ox+260,oy+110,ox+W-110,oy+H-110             # the cover insert
+rr(d,[ix0,iy0,ix1,iy1],70,(255,255,255,255))
+d.rounded_rectangle([ix0,iy0,ix1,iy0+430],radius=70,fill=(232,41,60,255)); d.rectangle([ix0,iy0+300,ix1,iy0+430],fill=(232,41,60,255))
+rr(d,[ix0+150,iy0+150,ix1-450,iy0+280],65,(255,251,236,255))  # title pill
+# controller, fully inside the cover
+cx=(ix0+ix1)//2; cy=iy0+1250
+body=(40,38,52,255)
+d.ellipse([cx-640,cy-150,cx-180,cy+420],fill=body); d.ellipse([cx+180,cy-150,cx+640,cy+420],fill=body)
+rr(d,[cx-560,cy-260,cx+560,cy+180],230,body)
 # d-pad
-c.rectangle([cx - 122, cy - 22, cx - 62, cy + 2], fill=(255, 210, 40, 255))
-c.rectangle([cx - 104, cy - 40, cx - 80, cy + 20], fill=(255, 210, 40, 255))
-# buttons
-for (bx, by, col) in [(cx + 92, cy - 30, (230, 40, 60)), (cx + 122, cy - 4, (40, 170, 90)),
-                      (cx + 62, cy - 4, (50, 120, 230)), (cx + 92, cy + 22, (255, 210, 40))]:
-    c.ellipse([bx - 15, by - 15, bx + 15, by + 15], fill=col + (255,))
-# little stars / sparkle and bottom stripe
-c.rectangle([x0 + 58, y1 - 110, x1 - 30, y1 - 70], fill=(255, 205, 30, 255))
-c.rounded_rectangle([x0 + 100, y1 - 160, x0 + 250, y1 - 135], radius=12, fill=(200, 200, 210, 255))
-
-case = case.rotate(-8, resample=Image.BICUBIC, center=(S // 2, S // 2))
-img.alpha_composite(case)
-
-img.save("icon.png")
-img.resize((256, 256), Image.LANCZOS).save("icon256.png")
-img.save("icon.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-print("ok")
+d.rounded_rectangle([cx-470,cy-95,cx-250,cy-15],radius=18,fill=(255,201,25,255)); d.rounded_rectangle([cx-400,cy-165,cx-320,cy+55],radius=18,fill=(255,201,25,255))
+# face buttons
+for (dx,dy,col) in [(360,-150,(234,51,64)),(250,-55,(46,120,230)),(470,-55,(36,170,90)),(360,40,(255,201,25))]:
+    d.ellipse([cx+dx-52,cy+dy-52,cx+dx+52,cy+dy+52],fill=col+(255,))
+# lines under (subtitle) and bottom band
+rr(d,[ix0+150,iy1-560,ix0+800,iy1-480],40,(200,200,212,255))
+d.rectangle([ix0,iy1-340,ix1,iy1-210],fill=(255,201,25,255))
+case=case.rotate(-7,resample=Image.BICUBIC,expand=True)
+# shadow
+sh=Image.new('RGBA',case.size,(0,0,0,0)); sh.paste((90,50,0,110),(0,0),case.split()[3])
+sh=sh.filter(ImageFilter.GaussianBlur(70))
+px=(S-case.size[0])//2; py=(S-case.size[1])//2
+bg.alpha_composite(sh,(px+40,py+110)); bg.alpha_composite(case,(px,py))
+out=bg.resize((1024,1024),Image.LANCZOS)
+import os
+root=os.path.dirname(os.path.abspath(__file__))
+out.save(os.path.join(root,'icon.png'))
+out.save(os.path.join(root,'icon.ico'),sizes=[(16,16),(24,24),(32,32),(48,48),(64,64),(128,128),(256,256)])
+for name,px in [('mdpi',48),('hdpi',72),('xhdpi',96),('xxhdpi',144),('xxxhdpi',192)]:
+    p=os.path.join(root,'android/app/src/main/res/mipmap-'+name)
+    for fn in os.listdir(p):
+        if fn.endswith('.png'): out.resize((px,px),Image.LANCZOS).save(os.path.join(p,fn))
+for px in (16,48,128):
+    out.resize((px,px),Image.LANCZOS).save(os.path.join(root,'extension/icons/%d.png'%px))

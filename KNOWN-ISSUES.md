@@ -7,6 +7,12 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Some consoles only have front covers.** If The Cover Project has nothing for a console, the app shows front box art from libretro instead, and the console's banner says so. Fronts can still be printed at the case's front size.
 - **LaunchBox full covers for older consoles** (PS1, N64, GameCube, Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and not fully tested; some games won't match.
 
+**Preview features (1.8.2)**
+- **Shelf photo scan is a preview.** It reads the text on spines, so it works best with a sharp, straight-on photo in good light with the titles readable. It can miss games (fancy logos, tiny text, worn spines) and very occasionally pick the wrong one. Everything it adds shows in a list with **↶** to undo. The first scan downloads the text reader (about 10 MB), so you need to be online.
+- **Barcode scan is a preview.** The barcode is looked up in a free product database (UPCitemdb), which doesn't know every game and allows a limited number of lookups per day. Not every product name matches a game in The Cover Project's list.
+- **Photo scans aren't in the browser extension.** Use the Windows, Mac, Linux or Android app for those.
+- **Disc labels are made from the front art.** They aren't real disc art, and the 117 mm / 41 mm size fits most CD/DVD sticker sheets; check yours.
+
 **Installing**
 - **Windows says "Windows protected your PC".** The app isn't code-signed (that costs money), so SmartScreen warns about it. Click **More info → Run anyway**.
 - **Android blocks the APK or Play Protect warns.** Allow *Install unknown apps* for your browser/Files app, then tap **Install anyway**. Needs Android 10 or newer.

@@ -38,6 +38,9 @@ Get everything from the [Releases](../../releases) page:
 - **Print at real size**: the Windows app prints through the normal Windows print window, drawing the cover at its exact size (phones and browsers get an exact-size PDF). Prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
 - **Cover preview on hover** (optional pictures on every card), and **9 styles**: Original (default), Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy, Sunset
 - **📚 My games**: owned / wishlist / play status, private notes, *missing covers*, stats, backup and restore
+- **📚 Shelf view**, **📥 import a list**, and (preview) **📷 shelf photo scan** and **🔎 barcode scan** to add games to My games
+- **Print just the spine or a round disc label**, add **3 mm bleed**, and get a warning before printing a low-resolution cover
+- **Update message** when a new version is out
 - **About · Screenshots · World record** for each game, from Wikipedia/Wikidata, the libretro thumbnails project and speedrun.com
 - **🖨 Print sheet**: print several covers at real size in one PDF, with fronts sharing pages
 - **Favourites** ⭐, **recently viewed**, ← / → to flip between games

@@ -2,6 +2,24 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.2
+**Preview release: printing upgrades, a shelf view for My games, shelf & barcode scanning (preview) and a cleaner icon** 🖨📚
+
+- **⬆ Update message:** Cover Grabber now tells you when a new version is out (checked at most once a day), with **Download**, **Later** and **Skip this version**.
+- **Print just part of a cover:** the print window has a new **Print** choice:
+  - **Whole cover** (as before),
+  - **Spine only**: a thin strip to give your shelf matching spines without reprinting everything,
+  - **Disc label**: a round 117 mm sticker made from the front art, with a 41 mm centre hole and thin cut circles.
+- **3 mm bleed (PDF):** an option that adds a little extra picture past the cut marks, so a slightly crooked cut doesn't leave a white edge. The cut marks move to the real cut line.
+- **Quality check before printing:** the print window warns you when a picture is low resolution for the size you're printing (shown in dpi), so you know before you waste ink.
+- **📚 Shelf view in My games:** see your games as spines on a shelf, grouped by console, with each console's colour on top. Click a spine to open the game. Switch with **📚 Shelf view / ▦ Cards**.
+- **📥 Import a list of games:** in My games → **⋯**, paste a list of games (one per line, or a spreadsheet/CSV column). Matching games are added as Owned, with **↶** to undo any of them.
+- **📷 Scan a shelf photo (preview):** take a photo of your shelf; Cover Grabber reads the spines and adds the games it recognises to My games as Owned. Each one can be undone.
+- **🔎 Scan a barcode (preview):** take a photo of the barcode on the back of a game box; Cover Grabber reads it, looks it up and adds the game.
+- **Cleaner app icon:** same idea, tidied up. The controller now sits fully inside the cover, with straighter lines and a softer shadow.
+- **Android:** "choose a file" boxes now work in the Android app (restoring a backup and picking photos).
+- Releases now refresh every older release's description automatically, so the known issues stay up to date everywhere.
+
 ## 1.8.1
 **Android fix**
 - **Fixed the Android app not building**, so 1.8.0 had no APK. This version includes the Android app again.
