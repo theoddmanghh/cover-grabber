@@ -946,6 +946,7 @@
   // Word matching for misread or partly read spines: "sig Brain Academy for Wii" → Big Brain Academy…,
   // "CITY FoLK" → Animal Crossing: City Folk. Only words that tell games apart count (not "wii", "the"…),
   // a misread letter is allowed in longer words, and the match has to be clearly the best one.
+  var JOIN = ' \u2002 '; // marks two neighbouring lines read as one
   var STOP = { wii: 1, the: 1, for: 1, of: 1, and: 1, a: 1, an: 1, game: 1, games: 1, edition: 1, nintendo: 1, tm: 1, ds: 1, xbox: 1, playstation: 1, sony: 1, sega: 1, microsoft: 1, ps: 1, ps3: 1, ps4: 1, ps5: 1, one: 1, de: 1, la: 1, le: 1, to: 1, in: 1, on: 1, vs: 1, hd: 1, new: 1, super: 1, collection: 1, version: 1, special: 1, deluxe: 1 };
   function sigWords(s) {
     return String(s || '').toLowerCase().replace(/[\u2122\u00ae\u00a9]/g, ' ').replace(/\btm\b/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -1003,13 +1004,16 @@
     score.forEach(function (n, g) {
       var gw = g._sw.length || 1, cover = n / gw;
       if (cover < 0.5) return; // most of the game's own words have to be there
-      var s = n + cover + (platHint && g.p === platHint ? 0.1 : 0);
+      // words the game has that the spine didn't show count against it, so "Sports" picks Wii Sports, not Wii Sports Resort
+      var s = n + cover - 0.4 * (gw - n) + (platHint && g.p === platHint ? 0.1 : 0);
       if (s > bestS) { second = bestS; bestS = s; best = g; } else if (s > second) second = s;
     });
     if (!best) return null;
     var n = score.get(best), longest = Math.max.apply(null, best._sw.map(function (w) { return w.length; }));
     // one word is only enough when it's the game's only telling word and the text says nothing else ("Sports" → Wii Sports)
     if (n < 2 && !(n === 1 && best._sw.length === 1 && (longest >= 7 || (longest >= 6 && lw.length === 1)))) return null;
+    // a game with extra words the spine didn't show is only taken when the spine clearly matched most of it
+    if (best._sw.length - n >= 1 && n < 2) return null;
     if (bestS - second < 0.5) return null; // two games fit about as well: don't guess
     return best;
   }
@@ -1111,9 +1115,13 @@
         }
         var I = await gameIndex(keys, function (s) { status.textContent = s; });
         status.textContent = 'Matching…';
-        var added = [], seen = {};
-        texts.forEach(function (t) {
-          var g = matchText(t, I, hint); if (!g || seen[gkey(g)]) return; seen[gkey(g)] = 1;
+        var added = [], seen = {}, hitLine = {};
+        // single lines first; two lines joined only count when neither line found a game on its own
+        texts.filter(function (t) { return t.indexOf(JOIN) < 0; }).concat(texts.filter(function (t) { return t.indexOf(JOIN) >= 0; })).forEach(function (t) {
+          if (t.indexOf(JOIN) >= 0 && t.split(JOIN).some(function (p) { return hitLine[p]; })) return;
+          var g = matchText(t.split(JOIN).join(' '), I, hint); if (!g) return;
+          hitLine[t] = 1;
+          if (seen[gkey(g)]) return; seen[gkey(g)] = 1;
           var was = colGet(g); colSet(g, { owned: true }); added.push({ g: g, was: was, from: t });
         });
         out.classList.remove('hidden');
@@ -1160,7 +1168,7 @@
         var r = await worker.recognize(turned(P[0], P[1], P[2]));
         var ls = String(r.data.text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(function (l) { return l.replace(/[^a-z0-9]/gi, '').length >= 4; });
         ls.forEach(function (l) { lines.push(l); });
-        for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + ' ' + ls[i + 1]); // a title split over two lines
+        for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + JOIN + ls[i + 1]); // a title split over two lines
       }
     } finally { await worker.terminate(); }
     return lines;
