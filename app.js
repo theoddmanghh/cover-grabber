@@ -1014,18 +1014,19 @@
     function turned(deg) {
       var c = document.createElement('canvas'), x = c.getContext('2d');
       if (deg % 180) { c.width = h; c.height = w; } else { c.width = w; c.height = h; }
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); // the reader needs a solid background
       x.translate(c.width / 2, c.height / 2); x.rotate(deg * Math.PI / 180); x.drawImage(img, -w / 2, -h / 2, w, h);
       return c;
     }
     var worker = await Tesseract.createWorker('eng', 1, { logger: function (m) { if (m.status === 'recognizing text') step('Reading the spines… ' + Math.round(m.progress * 100) + '%'); } });
     var lines = [];
     try {
-      for (var d of [90, -90, 0]) {
+      await worker.setParameters({ tessedit_pageseg_mode: '4' }); // lines of text in columns: what a turned shelf looks like
+      for (var d of [-90, 90, 0]) {
         var r = await worker.recognize(turned(d));
-        (r.data.lines || []).forEach(function (l) { if (l.confidence > 45 && l.text.replace(/[^a-z0-9]/gi, '').length >= 4) lines.push(l.text.trim()); });
-        // a spine sometimes splits into words: also try neighbouring lines joined
-        var ls = (r.data.lines || []).map(function (l) { return l.text.trim(); });
-        for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + ' ' + ls[i + 1]);
+        var ls = String(r.data.text || '').split(/\n+/).map(function (l) { return l.trim(); }).filter(function (l) { return l.replace(/[^a-z0-9]/gi, '').length >= 4; });
+        ls.forEach(function (l) { lines.push(l); });
+        for (var i = 0; i + 1 < ls.length; i++) lines.push(ls[i] + ' ' + ls[i + 1]); // a title split over two lines
       }
     } finally { await worker.terminate(); }
     return lines;
