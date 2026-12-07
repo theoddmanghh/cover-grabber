@@ -61,7 +61,7 @@ jobs:
         with: { name: android, path: Cover-Grabber.apk }
 
   macos:
-    runs-on: macos-latest
+    runs-on: macos-15-intel  # Intel Macs have shorter queues; it still builds for Apple Silicon + Intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
