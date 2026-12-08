@@ -230,7 +230,9 @@
     if (prow) prow.querySelector('select').addEventListener('change', pdfCalInfo);
     show();
     var ck = document.createElement('label'); ck.className = 'ck';
-    var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true; ck.appendChild(cb); ck.appendChild(document.createTextNode('Corner cut marks (PDF)'));
+    var cb = document.createElement('input'); cb.type = 'checkbox';
+    try { cb.checked = localStorage.getItem('cg_marks') !== '0'; } catch (e) { cb.checked = true; }
+    cb.onchange = function () { try { localStorage.setItem('cg_marks', cb.checked ? '1' : '0'); } catch (e) { } }; ck.appendChild(cb); ck.appendChild(document.createTextNode('Corner cut marks (PDF)'));
     box.appendChild(ck);
     var bk = document.createElement('label'); bk.className = 'ck';
     var bcb = document.createElement('input'); bcb.type = 'checkbox'; bcb.checked = lsGet('cg_bleed', false);

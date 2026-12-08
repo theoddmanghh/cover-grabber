@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.2';
+  var APP_VERSION = '1.8.3';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -334,6 +334,7 @@
     if (state.onlyOffline) ui.offToggle.firstChild.checked = true;
     ui.bulk = el('button', { class: 'ghost sm2 hidden', onclick: bulkSave });
     ui.style = el('button', { class: 'ghost sm2', title: 'Change how the app looks', text: '🎨 Style', onclick: function (e) { e.stopPropagation(); openStyles(); } });
+    ui.settings = el('button', { class: 'slink', title: 'All settings', text: '⚙ Settings', onclick: function (e) { e.stopPropagation(); openSettings(); } });
     ui.recent = el('div', { class: 'recent hidden' });
     ui.queue = el('button', { class: 'ghost sm2 hidden', title: 'Covers waiting to be printed together', onclick: function (e) { e.stopPropagation(); openQueue(); } });
     ui.colbar = el('div', { class: 'colbar hidden' });
@@ -362,7 +363,7 @@
         el('a', { href: '#', text: 'The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SITE + '/'); } }),
         '. Unofficial fan tool.'
       ]),
-      el('span', { class: 'ver' }, ['v' + APP_VERSION + ' · ',
+      el('span', { class: 'ver' }, ['v' + APP_VERSION + ' · Made in the UK 🇬🇧 · ',
         el('a', { href: '#', text: 'What\'s new', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/CHANGELOG.md'); } }), ' · ',
         el('a', { href: '#', text: 'Known issues', onclick: function (e) { e.preventDefault(); openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } })]),
       el('div', { class: 'sfbtns' }, [
@@ -370,7 +371,7 @@
         el('a', { href: '#', class: 'slink support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })])
     ]);
     ui.style.className = 'slink'; ui.queue.className = 'slink qbtn hidden';
-    var side = el('aside', { class: 'side' }, [brand, ui.chips, el('div', { class: 'stools' }, [ui.queue, ui.style]), footer]);
+    var side = el('aside', { class: 'side' }, [brand, ui.chips, el('div', { class: 'stools' }, [ui.queue, ui.style, ui.settings]), footer]);
     var main = el('main', { class: 'main' }, [header,
       (ui.hero = el('div', { class: 'vhead hero' }, [(ui.heroMark = el('div', { class: 'hmark' })), el('div', { class: 'htext' }, [(ui.heroKicker = el('div', { class: 'hkick' })), ui.viewTitle, ui.status]), el('div', { class: 'vtools' }, [ui.bulk, ui.offToggle])])),
       ui.colbar, ui.recent, ui.grid, ui.more]);
@@ -712,7 +713,7 @@
     if (!list.length) {
       if (state.platform === 'col') {
         ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'Nothing in My games matches that search.' : state.colFilter === 'all'
-          ? 'My games is empty. Open any game and tap "＋ I own this", "♡ Wishlist", set a play status or add notes. Everything stays on this device.'
+          ? 'My games is empty. Use 📷 Scan shelf, 🔎 Scan barcode or 📥 Import above, or open any game and tap "＋ I own this", "♡ Wishlist", set a play status or add notes. Everything stays on this device.'
           : 'No games here yet.' })]));
         ui.more.style.display = 'none'; setStatus('0 games'); return;
       }
@@ -872,10 +873,7 @@
       var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
       var pop = el('div', { class: 'mgpop menu', 'data-cg': '1' });
       function close() { pop.remove(); document.removeEventListener('click', close); }
-      [el('button', { class: 'mi', text: '📥  Import a list of games…', onclick: function () { close(); openAddTool('list'); } }),
-        IS_EXT ? null : el('button', { class: 'mi', text: '📷  Scan a shelf photo (preview)…', onclick: function () { close(); openAddTool('shelf'); } }),
-        IS_EXT ? null : el('button', { class: 'mi', text: '🔎  Scan a barcode (preview)…', onclick: function () { close(); openAddTool('barcode'); } }),
-        el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
+      [el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
         el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } })].forEach(function (b) { if (b) pop.appendChild(b); });
       ui.root.appendChild(pop);
       var r = more.getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(10, r.right - 230) + 'px';
@@ -884,6 +882,9 @@
     ui.colbar.append(el('div', { class: 'colrow' }, [
       el('label', { class: 'colshow' }, ['Show', sel]),
       el('span', { class: 'colstats', text: owned.length + ' owned · ' + printed + ' of ' + owned.length + ' covers printed' + (top ? ' · ' + top : '') }),
+      IS_EXT ? null : el('button', { class: 'ghost coladd', title: 'Take or choose a photo of your shelf and add the games on it', text: '📷 Scan shelf', onclick: function () { openAddTool('shelf'); } }),
+      IS_EXT ? null : el('button', { class: 'ghost coladd', title: 'Scan the barcode on a game box', text: '🔎 Scan barcode', onclick: function () { openAddTool('barcode'); } }),
+      el('button', { class: 'ghost coladd', title: 'Paste a list of games', text: '📥 Import', onclick: function () { openAddTool('list'); } }),
       el('button', { class: 'ghost colview' + (state.shelfView ? ' on' : ''), title: 'Show My games as spines on a shelf', text: state.shelfView ? '▦ Cards' : '📚 Shelf view', onclick: function () { state.shelfView = !state.shelfView; try { localStorage.setItem('cg_shelf', state.shelfView ? '1' : '0'); } catch (e) { } render(); } }),
       more]));
   }
@@ -1068,13 +1069,15 @@
   function openAddTool(mode) {
     var old = ui.root.querySelector('.addtool'); if (old) old.remove();
     var box = el('div', { class: 'qpanel styles addtool', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
-    function close() { box.remove(); }
-    var titles = { list: '📥 Import a list of games', shelf: '📷 Scan a shelf photo  ·  Preview', barcode: '🔎 Scan a barcode  ·  Preview' };
+    var stream = null;
+    function stopCam() { if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } }
+    function close() { stopCam(); box.remove(); }
+    var titles = { list: '📥 Import a list of games', shelf: '📷 Scan your shelf', barcode: '🔎 Scan a barcode' };
     box.appendChild(el('div', { class: 'sth' }, [el('b', { text: titles[mode] }), el('button', { class: 'x', text: '✕', onclick: close })]));
     var help = {
       list: 'Paste one game per line (or a spreadsheet column / CSV). Matching games are added to My games as Owned.',
-      shelf: 'Take a clear, straight-on photo of your shelf with the spines readable, then pick it here. Cover Grabber reads the spine text and adds the games it recognises as Owned. Preview: it can miss games or misread a spine, so check the list it shows.',
-      barcode: 'Take a photo of the barcode on the back of a game box. Cover Grabber reads it, looks the product up, and adds the game as Owned. Preview: not every barcode is in the lookup database.'
+      shelf: 'Take a photo of your shelf (games standing up or stacked flat) with the titles readable, straight on and in good light. Cover Grabber reads the spines and adds the games it recognises as Owned. Anything it misses, add with the "Missed one?" box after the scan.',
+      barcode: 'Take a photo of the barcode on the back of a game box. Cover Grabber reads it, looks the product up, and adds the game as Owned. If the barcode can\'t be looked up, it reads the text on the box instead.'
     };
     box.appendChild(el('p', { class: 'muted', style: 'font-size:12px;margin:4px 0 8px', text: help[mode] }));
     // which consoles to look in
@@ -1088,14 +1091,31 @@
     });
     box.appendChild(el('div', { class: 'muted', style: 'font-size:12px;margin-bottom:4px', text: 'Look for games on:' }));
     box.appendChild(chipsRow);
-    var input;
+    var input, chosen = null;
     if (mode === 'list') { input = el('textarea', { class: 'addta', placeholder: 'Mario Kart Wii\nHalo 3\nThe Last of Us…' }); box.appendChild(input); }
     else {
       input = el('input', { type: 'file', accept: 'image/*' }); input.setAttribute('capture', 'environment'); input.style.display = 'none';
-      var pickB = el('button', { class: 'ghost', text: mode === 'shelf' ? '📷 Choose or take a shelf photo' : '📷 Choose or take a barcode photo', onclick: function () { input.click(); } });
       var prev = el('img', { class: 'addprev hidden' });
-      input.onchange = function () { var f = input.files && input.files[0]; if (f) { prev.src = URL.createObjectURL(f); prev.classList.remove('hidden'); pickB.textContent = '📷 ' + f.name; } };
-      box.append(input, pickB, prev);
+      function useFile(f, name) { chosen = f; prev.src = URL.createObjectURL(f); prev.classList.remove('hidden'); pickB.textContent = '🖼 ' + (name || f.name || 'photo') + '  ·  choose another'; }
+      var pickB = el('button', { class: 'ghost', text: '🖼 Choose a photo', onclick: function () { input.click(); } });
+      input.onchange = function () { var f = input.files && input.files[0]; if (f) useFile(f); };
+      // take the photo right here with the webcam / phone camera
+      var cam = el('div', { class: 'addcam hidden' }), vid = el('video', { class: 'addvid' }); vid.setAttribute('playsinline', ''); vid.muted = true;
+      var snap = el('button', { class: 'big', text: '📸 Take photo', onclick: function () {
+        if (!vid.videoWidth) return;
+        var c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext('2d').drawImage(vid, 0, 0);
+        c.toBlob(function (b) { useFile(new File([b], 'camera.jpg', { type: 'image/jpeg' }), 'camera photo'); stopCam(); cam.classList.add('hidden'); camB.classList.remove('hidden'); }, 'image/jpeg', 0.92);
+      } });
+      cam.append(vid, snap);
+      var camB = el('button', { class: 'ghost', text: '📸 Use camera', onclick: async function () {
+        try {
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera support here');
+          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
+          vid.srcObject = stream; await vid.play().catch(function () { });
+          cam.classList.remove('hidden'); camB.classList.add('hidden'); prev.classList.add('hidden');
+        } catch (e) { status.textContent = '⚠ Couldn\'t open the camera (' + (e.message || e.name || e) + '). Check a camera is connected and allowed, or choose a photo instead.'; }
+      } });
+      box.append(input, el('div', { class: 'addsrc' }, [camB, pickB]), cam, prev);
     }
     var status = el('p', { class: 'muted addstatus', style: 'font-size:12px' }), out = el('div', { class: 'qlist hidden' });
     var go = el('button', { class: 'big', text: mode === 'list' ? 'Add games' : 'Scan and add', onclick: async function () {
@@ -1108,10 +1128,17 @@
           texts = String(input.value || '').split(/\r?\n/).map(function (l) { return l.split(/[,;\t]/)[0].replace(/^["']|["']$/g, '').trim(); }).filter(Boolean);
           if (!texts.length) throw new Error('paste some game names first');
         } else {
-          var file = input.files && input.files[0]; if (!file) throw new Error('choose a photo first');
-          texts = mode === 'shelf' ? await readShelf(file, function (s) { status.textContent = s; }) : await readBarcode(file, function (s) { status.textContent = s; });
-          if (mode === 'barcode') hint = hintPlatform(texts.join(' '));
-          if (!texts.length) throw new Error(mode === 'shelf' ? 'no readable text found. Try a closer, sharper photo with good light' : 'no barcode found. Try a sharper photo, straight on');
+          var file = chosen; if (!file) throw new Error('take or choose a photo first');
+          var step = function (s) { status.textContent = s; };
+          if (mode === 'shelf') texts = await readShelf(file, step);
+          else {
+            // barcode first; if it can't be read or looked up (or the daily lookups ran out), read the box's text instead
+            var why = '';
+            try { texts = await readBarcode(file, step); } catch (e) { why = e.message || String(e); texts = []; }
+            if (texts.length) hint = hintPlatform(texts.join(' '));
+            else { step((why ? why + '. ' : 'No barcode found. ') + 'Reading the text on the box instead…'); texts = await readShelf(file, step); }
+          }
+          if (!texts.length) throw new Error(mode === 'shelf' ? 'no readable text found. Try a closer, sharper photo with good light' : 'no barcode or readable text found. Try a sharper photo, straight on');
         }
         var I = await gameIndex(keys, function (s) { status.textContent = s; });
         status.textContent = 'Matching…';
@@ -1277,6 +1304,23 @@
       setTimeout(function () { document.addEventListener('click', close); }, 0);
     };
     return btn;
+  }
+  // What a game is worth: real prices come from sold listings, so this opens the right searches in £
+  function valueBox(g) {
+    var q = new RegExp('\\b' + label(g.p).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i').test(g.t) ? g.t : g.t + ' ' + label(g.p); // "Mario Kart Wii", not "Mario Kart Wii Wii"
+    var ebay = 'https://www.ebay.co.uk/sch/i.html?_nkw=' + encodeURIComponent(q) + '&LH_Sold=1&LH_Complete=1&_sop=13';
+    var pc = 'https://www.pricecharting.com/search-products?type=prices&q=' + encodeURIComponent(q);
+    var cex = 'https://uk.webuy.com/search?stext=' + encodeURIComponent(g.t);
+    return el('div', { class: 'gpane hidden valuebox' }, [
+      el('h3', { text: '💷 What is ' + g.t + ' worth?' }),
+      el('p', { class: 'muted', text: 'Prices change all the time, so Cover Grabber opens live prices for this game in £ instead of guessing.' }),
+      el('div', { class: 'vbtns' }, [
+        el('button', { class: 'big', text: 'eBay UK: recently sold', title: 'What people actually paid, newest first', onclick: function () { openExternal(ebay); } }),
+        el('button', { class: 'ghost', text: 'CeX: buy / sell prices', title: 'What CeX sells it for and pays for it', onclick: function () { openExternal(cex); } }),
+        el('button', { class: 'ghost', text: 'PriceCharting: price history', title: 'Loose, boxed and new prices over time (switch the site to £ at the top)', onclick: function () { openExternal(pc); } })
+      ]),
+      el('p', { class: 'muted', style: 'font-size:12px', text: 'Tip: on eBay, "sold" prices are what a game is really worth. A boxed copy with its manual usually sells for more than a disc on its own.' })
+    ]);
   }
   function notesPane(g, tabBtn) {
     var e = colGet(g) || {};
@@ -1751,6 +1795,16 @@
     setTimeout(function () { document.addEventListener('click', closeIt); document.addEventListener('keydown', esc); }, 0);
     addEventListener('resize', place);
     box.appendChild(el('div', { class: 'sth' }, [el('b', { text: '🎨 Style' }), el('button', { class: 'x', text: '✕', onclick: closeIt })]));
+    box.appendChild(themeGrid());
+    var ck = el('input', { type: 'checkbox' }); ck.checked = state.pics;
+    ck.onchange = function () { setPics(ck.checked); };
+    box.appendChild(el('label', { class: 'stck' }, [ck, ' Show cover pictures in Favourites and My games']));
+    box.appendChild(el('div', { class: 'stck', style: 'margin-top:4px;font-size:12px', text: 'Tip: hover over any game to preview its cover. More options in ⚙ Settings.' }));
+    ui.root.appendChild(box);
+    place();
+  }
+  function setPics(on) { state.pics = on; try { localStorage.setItem('cg_pics', on ? '1' : '0'); } catch (e) { } cachePut('pics', on ? 'on' : 'off'); render(); }
+  function themeGrid() {
     var grid = el('div', { class: 'stg' });
     Object.keys(THEMES).forEach(function (k) {
       var t = THEMES[k];
@@ -1764,13 +1818,56 @@
           el('u', { style: 'background:' + t.ac })]),
         el('span', { class: 'swn', text: t.name })]));
     });
-    box.appendChild(grid);
-    var ck = el('input', { type: 'checkbox' }); ck.checked = state.pics;
-    ck.onchange = function () { state.pics = ck.checked; try { localStorage.setItem('cg_pics', ck.checked ? '1' : '0'); } catch (e) { } cachePut('pics', ck.checked ? 'on' : 'off'); render(); };
-    box.appendChild(el('label', { class: 'stck' }, [ck, ' Show cover pictures in Favourites and My games']));
-    box.appendChild(el('div', { class: 'stck', style: 'margin-top:4px;font-size:12px', text: 'Tip: hover over any game to preview its cover.' }));
+    return grid;
+  }
+  // ⚙ Settings: everything you can change, in one place
+  function openSettings() {
+    var old = ui.root.querySelector('.settings'); if (old) { old.remove(); return; }
+    var box = el('div', { class: 'qpanel styles settings', 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
+    function close() { box.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc);
+    function ls(k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+    function check(text, on, fn) { var c = el('input', { type: 'checkbox' }); c.checked = on; c.onchange = function () { fn(c.checked); }; return el('label', { class: 'stck' }, [c, ' ' + text]); }
+    function section(t, kids) { return el('div', { class: 'setsec' }, [el('div', { class: 'seth', text: t })].concat(kids)); }
+    box.appendChild(el('div', { class: 'sth' }, [el('b', { text: '⚙ Settings' }), el('button', { class: 'x', text: '✕', onclick: close })]));
+    // look
+    box.appendChild(section('🎨 Style', [themeGrid(), check('Show cover pictures in Favourites and My games', state.pics, setPics)]));
+    // printing defaults
+    var paper = el('select', { class: 'setsel' });
+    [['a4', 'A4'], ['letter', 'US Letter']].forEach(function (x) { paper.appendChild(el('option', { value: x[0], text: x[1] })); });
+    paper.value = ls('cg_paper', /^en-(US|CA)/.test(navigator.language || '') ? 'letter' : 'a4');
+    paper.onchange = function () { lsSet('cg_paper', paper.value); };
+    box.appendChild(section('🖨 Printing', [
+      el('label', { class: 'stck' }, ['Paper size ', paper]),
+      check('Corner cut marks on PDFs', ls('cg_marks', '1') !== '0', function (v) { lsSet('cg_marks', v ? '1' : '0'); }),
+      check('3 mm bleed on PDFs (extra picture past the cut marks)', ls('cg_bleed', 'false') === 'true', function (v) { lsSet('cg_bleed', v ? 'true' : 'false'); }),
+      el('button', { class: 'ghost setbtn', text: 'Reset printer size corrections', title: 'Forget the size fixes saved from the alignment test', onclick: function () {
+        try { Object.keys(localStorage).forEach(function (k) { if (/^cg_(pdfcal|cal|nudge)_/.test(k)) localStorage.removeItem(k); }); } catch (e) { }
+        toast('Printer size corrections reset');
+      } })
+    ]));
+    // updates
+    var upd = el('span', { class: 'muted', style: 'font-size:12px' });
+    box.appendChild(section('⬆ Updates', [
+      check('Tell me when a new version is out', ls('cg_noupd', '0') !== '1', function (v) { lsSet('cg_noupd', v ? '0' : '1'); }),
+      el('div', { class: 'setrow' }, [el('button', { class: 'ghost setbtn', text: 'Check now', onclick: function () { upd.textContent = 'Checking…'; checkUpdate(true).then(function (r) { upd.textContent = r; }); } }), upd])
+    ]));
+    // my games
+    box.appendChild(section('📚 My games', [el('div', { class: 'setrow' }, [
+      el('button', { class: 'ghost setbtn', text: '⬇ Back up', onclick: function () { exportCol(); } }),
+      el('button', { class: 'ghost setbtn', text: '⬆ Restore', onclick: function () { importCol(); } })])]));
+    // about
+    box.appendChild(section('ℹ About', [
+      el('p', { class: 'setabout', text: 'Cover Grabber v' + APP_VERSION + '  ·  Made in the UK 🇬🇧' }),
+      el('p', { class: 'muted', style: 'font-size:12px;margin:0', text: 'An unofficial fan tool. All covers come from The Cover Project; please support them.' }),
+      el('div', { class: 'setrow' }, [
+        el('button', { class: 'ghost setbtn', text: 'What\'s new', onclick: function () { openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/CHANGELOG.md'); } }),
+        el('button', { class: 'ghost setbtn', text: 'Known issues', onclick: function () { openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } }),
+        el('button', { class: 'ghost setbtn', text: '❤ Support The Cover Project', onclick: function () { openExternal(SUPPORT); } })])
+    ]));
     ui.root.appendChild(box);
-    place();
   }
   function renderRecent() {
     ui.recent.innerHTML = '';
@@ -1834,19 +1931,21 @@
     var body = el('div', { class: 'covers' }, [el('p', { class: 'muted', text: 'Loading covers…' })]);
     var foot = el('div', { class: 'boxfoot' });
     var tabs = el('div', { class: 'gtabs' }), aboutPane = el('div', { class: 'gpane hidden' }), aboutBuilt = false;
-    var tCovers = el('button', { class: 'on', text: 'Covers' }), tAbout = el('button', { text: 'About' }), tNotes = el('button', { text: 'Notes' });
+    var tCovers = el('button', { class: 'on', text: 'Covers' }), tAbout = el('button', { text: 'About' }), tNotes = el('button', { text: 'Notes' }), tValue = el('button', { text: '💷 Value' });
+    var valuePane = valueBox(g);
     if ((colGet(g) || {}).note) tNotes.classList.add('dot');
     var notes = notesPane(g, tNotes);
     function showTab(b) {
-      [tCovers, tAbout, tNotes].forEach(function (x) { x.classList.toggle('on', x === b); });
-      body.classList.toggle('hidden', b !== tCovers); aboutPane.classList.toggle('hidden', b !== tAbout); notes.classList.toggle('hidden', b !== tNotes);
+      [tCovers, tAbout, tNotes, tValue].forEach(function (x) { x.classList.toggle('on', x === b); });
+      body.classList.toggle('hidden', b !== tCovers); aboutPane.classList.toggle('hidden', b !== tAbout); notes.classList.toggle('hidden', b !== tNotes); valuePane.classList.toggle('hidden', b !== tValue);
       if (b === tAbout && !aboutBuilt) { aboutBuilt = true; aboutPane.appendChild(gameInfo(g)); }
       if (b === tNotes) notes.querySelector('textarea').focus();
     }
-    [tCovers, tAbout, tNotes].forEach(function (b) { b.onclick = function () { showTab(b); }; });
+    [tCovers, tAbout, tNotes, tValue].forEach(function (b) { b.onclick = function () { showTab(b); }; });
     tabs.append(tCovers);
     if (!OFFLINE) tabs.append(tAbout);
     tabs.append(tNotes);
+    if (!OFFLINE) tabs.append(tValue);
     box.append(
       el('div', { class: 'boxhead' }, [
         el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: label(g.p) + (OFFLINE ? ' · offline copy (compressed)' : '') })]),
@@ -1859,7 +1958,7 @@
           } }),
           el('button', { class: 'x', title: 'Close (Esc)', text: '✕', onclick: closePanel })
         ])
-      ]), tabs, body, aboutPane, notes, foot);
+      ]), tabs, body, aboutPane, notes, valuePane, foot);
     ui.panel.appendChild(box);
     ui.panel.onclick = function (e) { if (e.target === ui.panel) closePanel(); };
 
@@ -2283,9 +2382,10 @@
     for (var i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; }
     return false;
   }
-  async function checkUpdate() {
+  async function checkUpdate(manual) {
     try {
-      var last = +localStorage.getItem('cg_updchk') || 0, skip = localStorage.getItem('cg_updskip') || '';
+      if (!manual && localStorage.getItem('cg_noupd') === '1') return '';
+      var last = manual ? 0 : +localStorage.getItem('cg_updchk') || 0, skip = manual ? '' : localStorage.getItem('cg_updskip') || '';
       var rel = null;
       if (Date.now() - last < 864e5) { try { rel = JSON.parse(localStorage.getItem('cg_updrel') || 'null'); } catch (e) { } }
       if (!rel) {
@@ -2295,7 +2395,8 @@
         rel = list[0] ? { tag: list[0].tag_name, url: list[0].html_url } : null;
         localStorage.setItem('cg_updchk', String(Date.now())); localStorage.setItem('cg_updrel', JSON.stringify(rel));
       }
-      if (!rel || !verNewer(rel.tag, APP_VERSION) || skip === rel.tag || document.querySelector('.upd')) return;
+      if (!rel || !verNewer(rel.tag, APP_VERSION)) return 'You have the newest version (' + APP_VERSION + ').';
+      if (skip === rel.tag || document.querySelector('.upd')) return 'Version ' + rel.tag + ' is out.';
       var v = verParts(rel.tag).join('.');
       var bar = el('div', { class: 'upd', 'data-cg': '1' }, [
         el('span', { text: '⬆ Cover Grabber ' + v + ' is out (you have ' + APP_VERSION + ').' }),
@@ -2304,7 +2405,8 @@
         el('button', { class: 'ghost', text: 'Skip this version', onclick: function () { localStorage.setItem('cg_updskip', rel.tag); bar.remove(); } })
       ]);
       document.body.appendChild(bar);
-    } catch (e) { dlog('update check', String(e)); }
+      return 'Version ' + v + ' is out.';
+    } catch (e) { dlog('update check', String(e)); return 'Couldn\'t check right now (are you online?).'; }
   }
   function openExternal(u) {
     if (native('cgOpenURL')) window.cgOpenURL(u); else window.open(u, '_blank');
@@ -2474,6 +2576,15 @@
     '.addtool{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
     '.addtool .addplats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.addtool .addplats .chip{padding:5px 10px}',
     '.addtool .addta{width:100%;min-height:150px;resize:vertical;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;padding:10px;font:inherit;margin-bottom:10px}',
+    '.addtool .addsrc{display:flex;gap:8px;margin-bottom:8px}.addtool .addsrc .ghost{flex:1;margin:0}',
+    '.addtool .addcam{margin-bottom:8px}.addtool .addvid{display:block;width:100%;max-height:300px;border-radius:10px;background:#000;margin-bottom:8px;object-fit:contain}',
+    '.coladd{padding:8px 12px;white-space:nowrap}',
+    '.settings{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
+    '.settings .setsec{border-top:1px solid var(--o34303f,#34303f);padding:12px 0 6px}.settings .seth{font-weight:800;margin-bottom:8px}',
+    '.settings .setrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.settings .setbtn{padding:7px 12px}',
+    '.settings .setsel{margin-left:6px;padding:5px 8px;border-radius:8px;background:var(--o0c0b10,#0c0b10);color:inherit;border:1px solid var(--o34303f,#34303f)}',
+    '.settings .setabout{font-weight:700;margin:0 0 4px}',
+    '.valuebox{padding:6px 2px}.valuebox h3{margin:4px 0 6px}.valuebox .vbtns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}',
     '.addtool .missed{margin-top:10px}.addtool .missin{width:100%;padding:9px 12px;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;font:inherit}',
     '.addtool .missres{display:flex;flex-direction:column;gap:4px;margin-top:6px}.addtool .missit{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;background:var(--o2a2636,#2a2636);font-size:13px}.addtool .missit:hover{background:var(--o34303f,#34303f)}',
     '.addtool .addprev{display:block;max-width:100%;max-height:140px;margin:8px 0;border-radius:8px}.addtool > .ghost{margin-bottom:10px;width:100%}.addtool .big{width:100%}',
@@ -2521,7 +2632,7 @@
     '@keyframes cgsh{0%{background-position:100% 0}100%{background-position:-100% 0}}',
     '.colmark{font-size:11px;margin-left:auto;letter-spacing:1px;opacity:.85}.favmark+.colmark{margin-left:4px}',
     '.colbar{padding:0 24px 12px}.colbar.hidden{display:none}',
-    '.colrow{display:flex;align-items:center;gap:12px;background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:8px 8px 8px 14px}',
+    '.colrow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;background:var(--s1);border:1px solid var(--bd);border-radius:14px;padding:8px 8px 8px 14px}',
     '.colshow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);font-weight:600}',
     '.colsel{appearance:none;-webkit-appearance:none;background:var(--s2) linear-gradient(45deg,transparent 50%,var(--mut) 50%) no-repeat calc(100% - 15px) 52%/5px 5px;border:1px solid var(--bd);color:var(--tx);border-radius:10px;padding:7px 30px 7px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}',
     '.colstats{flex:1;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',

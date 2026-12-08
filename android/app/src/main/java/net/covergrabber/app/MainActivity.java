@@ -19,6 +19,9 @@ import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
+import android.webkit.PermissionRequest;
+import android.content.pm.PackageManager;
+import android.Manifest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -139,6 +142,19 @@ public class MainActivity extends Activity {
 
         // lets the page's "choose a file" boxes work (restore a backup, shelf / barcode photos)
         web.setWebChromeClient(new WebChromeClient() {
+            // the scan window's "Use camera": ask Android for the camera once, then let the page use it
+            @Override
+            public void onPermissionRequest(final PermissionRequest req) {
+                runOnUiThread(() -> {
+                    boolean wantsCam = false;
+                    for (String r : req.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) wantsCam = true;
+                    if (!wantsCam) { req.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                        pendingCam = req;
+                        requestPermissions(new String[]{ Manifest.permission.CAMERA }, CAM_REQ);
+                    } else req.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                });
+            }
             @Override
             public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb, FileChooserParams params) {
                 if (fileCb != null) fileCb.onReceiveValue(null);
@@ -180,7 +196,18 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static final int FILE_PICK = 4711;
+    private static final int FILE_PICK = 4711, CAM_REQ = 4712;
+    private PermissionRequest pendingCam;
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        if (req == CAM_REQ && pendingCam != null) {
+            if (res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) pendingCam.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            else pendingCam.deny();
+            pendingCam = null;
+        }
+    }
     private ValueCallback<Uri[]> fileCb;
 
     @Override

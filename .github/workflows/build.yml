@@ -89,9 +89,10 @@ jobs:
             <key>CFBundleIdentifier</key><string>net.covergrabber.app</string>
             <key>CFBundleIconFile</key><string>icon</string>
             <key>CFBundlePackageType</key><string>APPL</string>
-            <key>CFBundleShortVersionString</key><string>1.8.2</string>
+            <key>CFBundleShortVersionString</key><string>1.8.3</string>
             <key>LSMinimumSystemVersion</key><string>11.0</string>
             <key>NSHighResolutionCapable</key><true/>
+            <key>NSCameraUsageDescription</key><string>Cover Grabber uses the camera to scan your shelf or a game barcode.</string>
           </dict></plist>
           PLIST
           sed -i '' 's/^          //' "$APP/Contents/Info.plist"

@@ -2,6 +2,23 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.3
+**Shelf & barcode scanning are full features, plus Settings, game values in £ and a camera button** 📷💷⚙
+
+- **📷 Shelf scan and 🔎 barcode scan are no longer previews.** Both are now proper features, with their own buttons in the **My games** top bar (**📷 Scan shelf · 🔎 Scan barcode · 📥 Import**) instead of being hidden in the ⋯ menu.
+- **📸 Take the photo in the app:** the scan window has a **Use camera** button that opens your webcam or phone camera right there, with a **Take photo** button. You can still choose a saved photo.
+- **Scanning with no limit:** shelf scanning runs entirely on your computer, so you can scan as much as you like. If a barcode can't be read, isn't in the lookup database, or the day's free lookups have run out, Cover Grabber now **reads the text on the box instead**, so a barcode scan still finds the game.
+- **💷 Value tab** in every game window: one tap opens live prices in £. You get **eBay UK recently sold** (what people actually paid), **CeX buy/sell prices** and **PriceCharting price history** for that exact game.
+- **⚙ Settings window** (in the sidebar), with everything in one place:
+  - **Style** and cover pictures,
+  - **Printing**: default paper size, cut marks, 3 mm bleed, and resetting printer size corrections,
+  - **Updates**: turn the new-version message on or off, or **Check now**,
+  - **My games**: back up and restore,
+  - **About**.
+- **Made in the UK 🇬🇧**: now shown in the sidebar and in Settings → About.
+- The cut-marks choice in the print window is remembered.
+- The My games bar wraps neatly on small windows.
+
 ## 1.8.2
 **Preview release: printing upgrades, a shelf view for My games, shelf & barcode scanning (preview) and a cleaner icon** 🖨📚
 

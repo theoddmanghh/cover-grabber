@@ -4,7 +4,7 @@
 
 A small app for Windows, Mac, Linux and Android for finding, downloading, remixing and printing game covers from
 **[The Cover Project](https://www.thecoverproject.net)**, all in one window, with no Google searching.
-Made with **[Claude](https://claude.ai)**.
+Made in the UK 🇬🇧 · Made with **[Claude](https://claude.ai)**.
 
 > All cover art comes from The Cover Project, made and shared for free by its community.
 > Cover Grabber is an unofficial fan tool and is not affiliated with The Cover Project.
@@ -38,7 +38,9 @@ Get everything from the [Releases](../../releases) page:
 - **Print at real size**: the Windows app prints through the normal Windows print window, drawing the cover at its exact size (phones and browsers get an exact-size PDF). Prints covers exactly the size of the case (picks the right case automatically), with front-only printing, a printer adjust setting and a 10 cm size test page
 - **Cover preview on hover** (optional pictures on every card), and **9 styles**: Original (default), Midnight, Light, Wii, Xbox, PlayStation, Neon, Game Boy, Sunset
 - **📚 My games**: owned / wishlist / play status, private notes, *missing covers*, stats, backup and restore
-- **📚 Shelf view**, **📥 import a list**, and (preview) **📷 shelf photo scan** and **🔎 barcode scan** to add games to My games
+- **📷 Shelf scan** (from a photo or your camera), **🔎 barcode scan**, **📥 import a list** and **📚 shelf view** for My games
+- **💷 Value**: one tap to live prices in £ (eBay UK sold, CeX, PriceCharting)
+- **⚙ Settings** for style, printing defaults, updates and backups
 - **Print just the spine or a round disc label**, add **3 mm bleed**, and get a warning before printing a low-resolution cover
 - **Update message** when a new version is out
 - **About · Screenshots · World record** for each game, from Wikipedia/Wikidata, the libretro thumbnails project and speedrun.com

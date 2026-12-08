@@ -7,10 +7,16 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Some consoles only have front covers.** If The Cover Project has nothing for a console, the app shows front box art from libretro instead, and the console's banner says so. Fronts can still be printed at the case's front size.
 - **LaunchBox full covers for older consoles** (PS1, N64, GameCube, Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and not fully tested; some games won't match.
 
-**Preview features (1.8.2)**
-- **Shelf photo scan is a preview.** It reads the text on spines, so it works best with a sharp, straight-on photo in good light with the titles readable. It can miss games, especially ones whose title is only a stylised logo (e.g. Samba de Amigo), tiny text or worn spines, and very occasionally pick the wrong one. Scanning takes a few seconds to half a minute. Everything it adds shows in a list with **↶** to undo. The first scan downloads the text reader (about 10 MB), so you need to be online.
-- **Barcode scan is a preview.** The barcode is looked up in a free product database (UPCitemdb), which doesn't know every game and allows a limited number of lookups per day. Not every product name matches a game in The Cover Project's list.
+**Scanning**
+- **Shelf scan reads text, not pictures.** It works best with a sharp, straight-on photo in good light with the titles readable. Titles written only as a stylised logo (e.g. Samba de Amigo) usually can't be read; add those with the **"Missed one?"** box after the scan. Everything it adds can be undone with **↶**. The first scan downloads the text reader (about 10 MB), so you need to be online.
+- **Barcode lookups** use a free product database (UPCitemdb) that allows about 100 lookups a day per person and doesn't know every game. When a lookup fails, the app reads the text on the box instead, which works best on the front of the box.
+- **Use camera** needs a camera and permission to use it. It works in the Windows and Android apps; on Mac and Linux the camera may not open, so choose a photo instead.
 - **Photo scans aren't in the browser extension.** Use the Windows, Mac, Linux or Android app for those.
+
+**Value**
+- **The 💷 Value tab opens live prices on eBay UK, CeX and PriceCharting** in your browser. Cover Grabber doesn't show prices itself, because there's no free source it's allowed to read them from, and prices change daily. On PriceCharting, switch the currency to £ at the top of the site.
+
+**Printing extras**
 - **Disc labels are made from the front art.** They aren't real disc art, and the 117 mm / 41 mm size fits most CD/DVD sticker sheets; check yours.
 
 **Installing**
