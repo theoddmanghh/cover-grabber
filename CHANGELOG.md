@@ -2,6 +2,12 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.5
+**Linux update fix**
+
+- **Fixed Update now in the Linux app.** In 1.8.4 it couldn't find the program inside the Linux download, so it always fell back to **Download**. From 1.8.5, Linux updates itself like the Windows app.
+- Every release page now explains how to update from an older version.
+
 ## 1.8.4
 **Update inside the app, and pick your camera** ⬆📷
 
@@ -9,6 +15,7 @@ Newest first. Each version also lists problems that were found in it and fixed l
   - **Android:** **Update** downloads the new APK; open it when it finishes and tap Update.
   - **Mac:** **Download** opens the release page.
   - If an in-app update can't finish, the button changes to **Download** instead.
+  - *Linux note: in 1.8.4 itself, Linux shows **Download** instead of updating in place; this is fixed in 1.8.5.*
 - **📷 Choose your camera:** in the scan window, once the camera is on, a list lets you pick which camera to use (for example a USB webcam instead of the built-in one). Your choice is remembered next time; if that camera is unplugged, the default one is used.
 
 ## 1.8.3
