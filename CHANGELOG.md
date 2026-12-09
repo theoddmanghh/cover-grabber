@@ -2,6 +2,15 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.4
+**Update inside the app, and pick your camera** ⬆📷
+
+- **⬆ Update in the app:** when a new version is out, the message now has an **Update now** button in the Windows and Linux apps. Cover Grabber downloads the new version from its GitHub releases, swaps itself in place and restarts, so there's no need to delete and reinstall. The old copy is cleaned up automatically on the next start, so no extra files are left behind.
+  - **Android:** **Update** downloads the new APK; open it when it finishes and tap Update.
+  - **Mac:** **Download** opens the release page.
+  - If an in-app update can't finish, the button changes to **Download** instead.
+- **📷 Choose your camera:** in the scan window, once the camera is on, a list lets you pick which camera to use (for example a USB webcam instead of the built-in one). Your choice is remembered next time; if that camera is unplugged, the default one is used.
+
 ## 1.8.3
 **Shelf & barcode scanning are full features, plus Settings, game values in £ and a camera button** 📷💷⚙
 

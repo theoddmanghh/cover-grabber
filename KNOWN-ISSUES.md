@@ -7,10 +7,15 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Some consoles only have front covers.** If The Cover Project has nothing for a console, the app shows front box art from libretro instead, and the console's banner says so. Fronts can still be printed at the case's front size.
 - **LaunchBox full covers for older consoles** (PS1, N64, GameCube, Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and not fully tested; some games won't match.
 
+**Updating**
+- **Update now** works in the Windows and Linux apps. If Cover Grabber is in a folder it isn't allowed to change (like Program Files), the update can't be saved there; use **Download** instead, or keep the app somewhere like your Desktop or Documents.
+- **Android:** if Android says the app can't be installed over the old one, uninstall the old version first (your My games list can be backed up in Settings first).
+- **Mac:** updates are still downloaded from the release page.
+
 **Scanning**
 - **Shelf scan reads text, not pictures.** It works best with a sharp, straight-on photo in good light with the titles readable. Titles written only as a stylised logo (e.g. Samba de Amigo) usually can't be read; add those with the **"Missed one?"** box after the scan. Everything it adds can be undone with **↶**. The first scan downloads the text reader (about 10 MB), so you need to be online.
 - **Barcode lookups** use a free product database (UPCitemdb) that allows about 100 lookups a day per person and doesn't know every game. When a lookup fails, the app reads the text on the box instead, which works best on the front of the box.
-- **Use camera** needs a camera and permission to use it. It works in the Windows and Android apps; on Mac and Linux the camera may not open, so choose a photo instead.
+- **Use camera** needs a camera and permission to use it. If you have more than one, pick which in the list above the picture. It works in the Windows and Android apps; on Mac and Linux the camera may not open, so choose a photo instead.
 - **Photo scans aren't in the browser extension.** Use the Windows, Mac, Linux or Android app for those.
 
 **Value**

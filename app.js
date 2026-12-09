@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.3';
+  var APP_VERSION = '1.8.4';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -1106,12 +1106,32 @@
         var c = document.createElement('canvas'); c.width = vid.videoWidth; c.height = vid.videoHeight; c.getContext('2d').drawImage(vid, 0, 0);
         c.toBlob(function (b) { useFile(new File([b], 'camera.jpg', { type: 'image/jpeg' }), 'camera photo'); stopCam(); cam.classList.add('hidden'); camB.classList.remove('hidden'); }, 'image/jpeg', 0.92);
       } });
-      cam.append(vid, snap);
+      // which camera: picked from a list once the camera is allowed, and remembered for next time
+      var camSel = el('select', { class: 'addcamsel hidden', title: 'Which camera to use' });
+      function savedCam() { try { return localStorage.getItem('cg_cam') || ''; } catch (e) { return ''; } }
+      async function openCam(id) {
+        stopCam();
+        var size = { width: { ideal: 1920 }, height: { ideal: 1080 } }, v = id ? Object.assign({ deviceId: { exact: id } }, size) : Object.assign({ facingMode: 'environment' }, size);
+        try { stream = await navigator.mediaDevices.getUserMedia({ video: v, audio: false }); }
+        catch (e) { if (!id) throw e; stream = await navigator.mediaDevices.getUserMedia({ video: Object.assign({ facingMode: 'environment' }, size), audio: false }); } // that camera's gone: use the default
+        vid.srcObject = stream; await vid.play().catch(function () { });
+        // list the cameras (their names only show once one is allowed)
+        var cams = (await navigator.mediaDevices.enumerateDevices()).filter(function (d) { return d.kind === 'videoinput'; });
+        var cur = (stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId) || id || '';
+        camSel.innerHTML = '';
+        cams.forEach(function (d, i) { camSel.appendChild(el('option', { value: d.deviceId, text: '📷 ' + (d.label || 'Camera ' + (i + 1)) })); });
+        camSel.value = cur;
+        camSel.classList.toggle('hidden', cams.length < 2);
+      }
+      camSel.onchange = async function () {
+        try { localStorage.setItem('cg_cam', camSel.value); } catch (e) { }
+        try { await openCam(camSel.value); } catch (e) { status.textContent = '⚠ Couldn\'t switch to that camera (' + (e.message || e.name || e) + ').'; }
+      };
+      cam.append(camSel, vid, snap);
       var camB = el('button', { class: 'ghost', text: '📸 Use camera', onclick: async function () {
         try {
           if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('no camera support here');
-          stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false });
-          vid.srcObject = stream; await vid.play().catch(function () { });
+          await openCam(savedCam());
           cam.classList.remove('hidden'); camB.classList.add('hidden'); prev.classList.add('hidden');
         } catch (e) { status.textContent = '⚠ Couldn\'t open the camera (' + (e.message || e.name || e) + '). Check a camera is connected and allowed, or choose a photo instead.'; }
       } });
@@ -2382,6 +2402,14 @@
     for (var i = 0; i < 3; i++) { if (x[i] !== y[i]) return x[i] > y[i]; }
     return false;
   }
+  // how this copy of the app updates: swap itself in place (Windows / Linux app), the new APK (Android), or the release page
+  function updateHow(rel) {
+    var A = rel.assets || {}, ua = navigator.userAgent || '';
+    if (native('cgSelfUpdate') && /Windows/.test(ua) && A['Cover-Grabber.exe']) return { self: true, url: A['Cover-Grabber.exe'], label: 'Update now' };
+    if (native('cgSelfUpdate') && /Linux/.test(ua) && !/Android/.test(ua) && A['Cover-Grabber-Linux.tar.gz']) return { self: true, url: A['Cover-Grabber-Linux.tar.gz'], label: 'Update now' };
+    if (/Android/.test(ua) && A['Cover-Grabber.apk']) return { self: false, url: A['Cover-Grabber.apk'], label: 'Update', after: 'Downloading the update: open it when it finishes and tap Update.' };
+    return { self: false, url: rel.url, label: 'Download' };
+  }
   async function checkUpdate(manual) {
     try {
       if (!manual && localStorage.getItem('cg_noupd') === '1') return '';
@@ -2392,15 +2420,26 @@
         var list = await getJSON('https://api.github.com/repos/theoddmanghh/cover-grabber/releases?per_page=10', 15000);
         list = (list || []).filter(function (r) { return !r.draft && !r.prerelease && verParts(r.tag_name); });
         list.sort(function (p, q) { return verNewer(p.tag_name, q.tag_name) ? -1 : verNewer(q.tag_name, p.tag_name) ? 1 : 0; });
-        rel = list[0] ? { tag: list[0].tag_name, url: list[0].html_url } : null;
+        rel = list[0] ? { tag: list[0].tag_name, url: list[0].html_url, assets: (list[0].assets || []).reduce(function (o, x) { o[x.name] = x.browser_download_url; return o; }, {}) } : null;
         localStorage.setItem('cg_updchk', String(Date.now())); localStorage.setItem('cg_updrel', JSON.stringify(rel));
       }
       if (!rel || !verNewer(rel.tag, APP_VERSION)) return 'You have the newest version (' + APP_VERSION + ').';
       if (skip === rel.tag || document.querySelector('.upd')) return 'Version ' + rel.tag + ' is out.';
       var v = verParts(rel.tag).join('.');
+      var how = updateHow(rel), msg = el('span', { text: '⬆ Cover Grabber ' + v + ' is out (you have ' + APP_VERSION + ').' });
       var bar = el('div', { class: 'upd', 'data-cg': '1' }, [
-        el('span', { text: '⬆ Cover Grabber ' + v + ' is out (you have ' + APP_VERSION + ').' }),
-        el('button', { class: 'big', text: 'Download', onclick: function () { openExternal(rel.url); } }),
+        msg,
+        el('button', { class: 'big', text: how.label, onclick: async function (e) {
+          if (!how.self) { openExternal(how.url); if (how.after) msg.textContent = how.after; return; }
+          var b = e.currentTarget; Array.prototype.forEach.call(bar.querySelectorAll('button'), function (x) { x.disabled = true; });
+          b.textContent = 'Downloading…'; msg.textContent = '⬇ Downloading Cover Grabber ' + v + '…';
+          try { await window.cgSelfUpdate(how.url); msg.textContent = '✅ Updated. Restarting Cover Grabber…'; b.textContent = 'Restarting…'; }
+          catch (err) {
+            msg.textContent = '⚠ Couldn\'t update in the app (' + (err && err.message || err) + '). You can download it instead.';
+            b.textContent = 'Download'; b.disabled = false; how = { url: rel.url, self: false, label: 'Download' };
+            Array.prototype.forEach.call(bar.querySelectorAll('button'), function (x) { x.disabled = false; });
+          }
+        } }),
         el('button', { class: 'ghost', text: 'Later', onclick: function () { bar.remove(); } }),
         el('button', { class: 'ghost', text: 'Skip this version', onclick: function () { localStorage.setItem('cg_updskip', rel.tag); bar.remove(); } })
       ]);
@@ -2577,6 +2616,7 @@
     '.addtool .addplats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.addtool .addplats .chip{padding:5px 10px}',
     '.addtool .addta{width:100%;min-height:150px;resize:vertical;border-radius:10px;border:1px solid var(--o34303f,#34303f);background:var(--o0c0b10,#0c0b10);color:inherit;padding:10px;font:inherit;margin-bottom:10px}',
     '.addtool .addsrc{display:flex;gap:8px;margin-bottom:8px}.addtool .addsrc .ghost{flex:1;margin:0}',
+    '.addtool .addcamsel{width:100%;margin-bottom:8px;padding:7px 10px;border-radius:10px;background:var(--o0c0b10,#0c0b10);color:inherit;border:1px solid var(--o34303f,#34303f)}',
     '.addtool .addcam{margin-bottom:8px}.addtool .addvid{display:block;width:100%;max-height:300px;border-radius:10px;background:#000;margin-bottom:8px;object-fit:contain}',
     '.coladd{padding:8px 12px;white-space:nowrap}',
     '.settings{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',

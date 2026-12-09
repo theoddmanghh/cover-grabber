@@ -191,6 +191,7 @@ func main() {
 	_ = os.MkdirAll(offlineDir(), 0o755)
 	_ = os.MkdirAll(cacheDir(), 0o755)
 	loadIndex()
+	cleanOldUpdate()
 
 	localURL, _ := startLocalServer()
 
@@ -238,6 +239,8 @@ func main() {
 		return shellOpen(root, "")
 	})
 
+	// download the newest release and swap it in (Windows and Linux), then restart
+	w.bind("cgSelfUpdate", func(assetURL string) (string, error) { return selfUpdate(assetURL) })
 	w.bind("cgOpenURL", func(u string) error {
 		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
 			return errors.New("only web links")
