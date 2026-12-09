@@ -27,6 +27,8 @@ print(f"""## What's new in {ver}
 ## Downloads
 {downloads}
 
+**Updating from an older version:** from 1.8.4 on, the Windows and Linux apps update themselves: when the "new version" message appears, click **Update now**. On older versions (or on Mac, Android and the extension), download the file above and replace your old copy. Your favourites, My games and saved covers are kept.
+
 <details><summary><b>⚠ Known issues (read before reporting a problem)</b></summary>
 
 {issues}

@@ -98,7 +98,7 @@ func selfUpdate(assetURL string) (string, error) {
 			return "", errors.New("the download isn't a Windows app")
 		}
 		bin = data
-	case "linux": // the Linux release is a .tar.gz holding the "Cover Grabber" program
+	case "linux": // the Linux release is a .tar.gz: "Cover Grabber/cover-grabber" is the program
 		gz, err := gzip.NewReader(bytes.NewReader(data))
 		if err != nil {
 			return "", errors.New("the download isn't a Linux release")
@@ -109,7 +109,7 @@ func selfUpdate(assetURL string) (string, error) {
 			if err != nil {
 				break
 			}
-			if h.Typeflag == tar.TypeReg && filepath.Base(h.Name) == "Cover Grabber" {
+			if b := filepath.Base(h.Name); h.Typeflag == tar.TypeReg && (b == "cover-grabber" || b == "Cover Grabber") {
 				bin, _ = io.ReadAll(io.LimitReader(tr, 300<<20))
 				break
 			}
