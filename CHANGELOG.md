@@ -2,6 +2,18 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.6
+**More for your collection: stats, print everything missing, and "what should I play?"** 📊🖨🎲
+
+- **📊 Stats** (My games): how many games you own, what % of their covers you've printed, your wishlist, and bar charts of games per console and play status.
+- **🖨 Print missing** (My games): one button finds the cover for every game you own that isn't printed yet and puts them all on the print sheet, ready to print in one PDF. Games without a cover are named so you know which ones.
+- **🎲 What to play?** (My games): picks a random game you own that you haven't beaten or 100%'d yet. **Pick again** for another, or **Open it**.
+- **Sort My games:** A–Z, by console, recently added or recently printed. Your choice is remembered.
+- **📄 Export to a spreadsheet** (My games → ⋯): saves My games as a CSV file that opens in Excel or Google Sheets, with title, console, owned, wishlist, status, date printed, date added and notes.
+- **⌨ Keyboard shortcuts:** press **?** (or Settings → ⌨ Shortcuts) to see them all.
+- **Tidier My games bar:** filters, sort and totals on one row; Stats, Print missing, What to play, Scan shelf, Scan barcode and Import on the row below.
+- My games now remembers when each game was added (games added before 1.8.6 have no date).
+
 ## 1.8.5
 **Linux update fix**
 

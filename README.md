@@ -41,6 +41,8 @@ Get everything from the [Releases](../../releases) page:
 - **📷 Shelf scan** (from a photo or your camera), **🔎 barcode scan**, **📥 import a list** and **📚 shelf view** for My games
 - **💷 Value**: one tap to live prices in £ (eBay UK sold, CeX, PriceCharting)
 - **⚙ Settings** for style, printing defaults, updates and backups
+- **📊 Stats**, **🖨 Print missing**, **🎲 What to play?**, sorting and **📄 CSV export** for My games
+- **⬆ Update in the app** (Windows and Linux)
 - **Print just the spine or a round disc label**, add **3 mm bleed**, and get a warning before printing a low-resolution cover
 - **Update message** when a new version is out
 - **About · Screenshots · World record** for each game, from Wikipedia/Wikidata, the libretro thumbnails project and speedrun.com

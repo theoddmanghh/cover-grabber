@@ -18,6 +18,10 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Use camera** needs a camera and permission to use it. If you have more than one, pick which in the list above the picture. It works in the Windows and Android apps; on Mac and Linux the camera may not open, so choose a photo instead.
 - **Photo scans aren't in the browser extension.** Use the Windows, Mac, Linux or Android app for those.
 
+**My games**
+- **Print missing** looks up each game's cover one at a time, so a big collection takes a little while; the button shows its progress. It isn't available in the offline copy.
+- **Sort by recently added** only knows dates for games added in 1.8.6 or later; older ones go to the end.
+
 **Value**
 - **The 💷 Value tab opens live prices on eBay UK, CeX and PriceCharting** in your browser. Cover Grabber doesn't show prices itself, because there's no free source it's allowed to read them from, and prices change daily. On PriceCharting, switch the currency to £ at the top of the site.
 

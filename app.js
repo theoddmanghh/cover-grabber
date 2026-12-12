@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.5';
+  var APP_VERSION = '1.8.6';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -387,6 +387,7 @@
       var designerOpen = document.querySelector('.dz:not(.hidden)');
       if (e.key === 'Escape') { if (document.querySelector('.lightbox')) document.querySelector('.lightbox').remove(); else closePanel(); }
       if (!typing && !designerOpen && e.key === '/') { e.preventDefault(); ui.search.focus(); ui.search.select(); }
+      if (!typing && !designerOpen && e.key === '?') { e.preventDefault(); showShortcuts(); }
       if (!typing && !designerOpen && !ui.panel.classList.contains('hidden') && !document.querySelector('.lightbox') && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
         e.preventDefault(); stepGame(e.key === 'ArrowRight' ? 1 : -1);
       }
@@ -399,7 +400,7 @@
     window.__cgToast = toast;
     window.__cgSaveBlob = saveBlobNative;
 
-    try { var lt = localStorage.getItem('cg_theme'); if (lt) applyTheme(lt); state.pics = localStorage.getItem('cg_pics') !== '0'; state.shelfView = localStorage.getItem('cg_shelf') === '1'; } catch (e) { }
+    try { var lt = localStorage.getItem('cg_theme'); if (lt) applyTheme(lt); state.pics = localStorage.getItem('cg_pics') !== '0'; state.shelfView = localStorage.getItem('cg_shelf') === '1'; state.colSort = localStorage.getItem('cg_colsort') || 'name'; } catch (e) { }
     cacheGet('theme').then(function (t) { if (t && THEMES[t] && t !== state.theme) applyTheme(t); }, function () { });
     cacheGet('pics').then(function (v) { if (v === 'off' && state.pics) { state.pics = false; render(); } }, function () { });
     var extrasReady = cacheGet('extraPlats').then(function (ce) { if (ce && ce.length && !(state.extra && state.extra.length)) setExtras(ce); }, function () { });
@@ -695,6 +696,13 @@
       });
       // best matches first: titles that start with the search
       out.sort(function (a, b) { var as = a._n.indexOf(q) === 0 ? 0 : 1, bs = b._n.indexOf(q) === 0 ? 0 : 1; return as - bs || a.t.localeCompare(b.t); });
+    } else if (state.platform === 'col' && state.colSort && state.colSort !== 'name') {
+      var by = {
+        console: function (a, b) { return label(a.p).localeCompare(label(b.p)) || a.t.localeCompare(b.t); },
+        added: function (a, b) { return (b.added || 0) - (a.added || 0) || a.t.localeCompare(b.t); },
+        printed: function (a, b) { return (b.printed || 0) - (a.printed || 0) || a.t.localeCompare(b.t); }
+      }[state.colSort];
+      out.sort(by || function (a, b) { return a.t.localeCompare(b.t); });
     } else if (state.platform === 'all' || state.platform === 'fav' || state.platform === 'col') out.sort(function (a, b) { return a.t.localeCompare(b.t); });
     return out;
   }
@@ -831,7 +839,7 @@
   function colGet(g) { return state.col[gkey(g)] || null; }
   var colSaveT = null;
   function colSet(g, patch) {
-    var k = gkey(g), e = Object.assign({ id: g.id, t: g.t, p: g.p }, state.col[k] || {}, patch);
+    var k = gkey(g), e = Object.assign({ id: g.id, t: g.t, p: g.p }, state.col[k] || { added: Date.now() }, patch);
     var empty = !e.owned && !e.wish && !e.status && !(e.note && e.note.trim()) && !e.printed;
     if (empty) delete state.col[k]; else state.col[k] = e;
     clearTimeout(colSaveT); colSaveT = setTimeout(function () { cachePut('collection', state.col); }, 400);
@@ -865,6 +873,9 @@
       sel.appendChild(el('option', { value: x[0], text: x[1] + '  (' + n + ')' }));
     });
     sel.value = state.colFilter;
+    var sortSel = el('select', { class: 'colsel', title: 'Sort My games', onchange: function () { state.colSort = sortSel.value; try { localStorage.setItem('cg_colsort', sortSel.value); } catch (e) { } render(); } });
+    [['name', 'Sort: A–Z'], ['console', 'Sort: by console'], ['added', 'Sort: recently added'], ['printed', 'Sort: recently printed']].forEach(function (x) { sortSel.appendChild(el('option', { value: x[0], text: x[1] })); });
+    sortSel.value = state.colSort || 'name';
     var owned = all.filter(function (e) { return e.owned; }), printed = owned.filter(function (e) { return e.printed; }).length;
     var per = {}; owned.forEach(function (e) { per[e.p] = (per[e.p] || 0) + 1; });
     var top = Object.keys(per).sort(function (a, b) { return per[b] - per[a]; }).slice(0, 4).map(function (k) { return label(k) + ' ' + per[k]; }).join(' · ');
@@ -873,20 +884,26 @@
       var old = ui.root.querySelector('.mgpop'); if (old) { old.remove(); return; }
       var pop = el('div', { class: 'mgpop menu', 'data-cg': '1' });
       function close() { pop.remove(); document.removeEventListener('click', close); }
-      [el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
+      [el('button', { class: 'mi', text: '📄  Export to a spreadsheet (CSV)…', onclick: function () { close(); exportCsv(); } }),
+        el('button', { class: 'mi', text: '⬇  Back up My games…', onclick: function () { close(); exportCol(); } }),
         el('button', { class: 'mi', text: '⬆  Restore from a backup…', onclick: function () { close(); importCol(); } })].forEach(function (b) { if (b) pop.appendChild(b); });
       ui.root.appendChild(pop);
       var r = more.getBoundingClientRect(); pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(10, r.right - 230) + 'px';
       setTimeout(function () { document.addEventListener('click', close); }, 0);
     } });
+    // two rows: what's shown (filter, sort, totals) and what you can do
     ui.colbar.append(el('div', { class: 'colrow' }, [
       el('label', { class: 'colshow' }, ['Show', sel]),
+      sortSel,
       el('span', { class: 'colstats', text: owned.length + ' owned · ' + printed + ' of ' + owned.length + ' covers printed' + (top ? ' · ' + top : '') }),
+      el('button', { class: 'ghost colview' + (state.shelfView ? ' on' : ''), title: 'Show My games as spines on a shelf', text: state.shelfView ? '▦ Cards' : '📚 Shelf view', onclick: function () { state.shelfView = !state.shelfView; try { localStorage.setItem('cg_shelf', state.shelfView ? '1' : '0'); } catch (e) { } render(); } }),
+      more]), el('div', { class: 'colrow colacts' }, [
+      el('button', { class: 'ghost coladd', title: 'Charts of your collection', text: '📊 Stats', onclick: function () { openStats(); } }),
+      OFFLINE ? null : el('button', { class: 'ghost coladd', title: 'Put every owned game whose cover isn\'t printed yet on the print sheet', text: '🖨 Print missing', onclick: function (e) { printMissing(e.currentTarget); } }),
+      el('button', { class: 'ghost coladd', title: 'Pick something to play from your games', text: '🎲 What to play?', onclick: function () { pickToPlay(); } }),
       IS_EXT ? null : el('button', { class: 'ghost coladd', title: 'Take or choose a photo of your shelf and add the games on it', text: '📷 Scan shelf', onclick: function () { openAddTool('shelf'); } }),
       IS_EXT ? null : el('button', { class: 'ghost coladd', title: 'Scan the barcode on a game box', text: '🔎 Scan barcode', onclick: function () { openAddTool('barcode'); } }),
-      el('button', { class: 'ghost coladd', title: 'Paste a list of games', text: '📥 Import', onclick: function () { openAddTool('list'); } }),
-      el('button', { class: 'ghost colview' + (state.shelfView ? ' on' : ''), title: 'Show My games as spines on a shelf', text: state.shelfView ? '▦ Cards' : '📚 Shelf view', onclick: function () { state.shelfView = !state.shelfView; try { localStorage.setItem('cg_shelf', state.shelfView ? '1' : '0'); } catch (e) { } render(); } }),
-      more]));
+      el('button', { class: 'ghost coladd', title: 'Paste a list of games', text: '📥 Import', onclick: function () { openAddTool('list'); } })]));
   }
   // ----- adding games in bulk: a pasted list, a shelf photo (text recognition) or a barcode photo -----
   // the browser extension's code can't use the page's downloaded readers, so the photo scans are app-only
@@ -1263,6 +1280,99 @@
       ui.grid.appendChild(el('div', { class: 'shelf' }, [el('div', { class: 'shelfhd', text: p.label + '  ·  ' + by[k].length }), row, el('div', { class: 'shelfboard' })]));
     });
     ui.more.style.display = 'none';
+  }
+  // ----- My games extras: stats, print everything missing, pick something to play, spreadsheet export -----
+  function colEntries() { return Object.keys(state.col).map(function (k) { return state.col[k]; }); }
+  function smallPanel(cls, title) {
+    var old = ui.root.querySelector('.' + cls); if (old) old.remove();
+    var box = el('div', { class: 'qpanel styles midpanel ' + cls, 'data-cg': '1', onclick: function (e) { e.stopPropagation(); } });
+    function close() { box.remove(); document.removeEventListener('keydown', esc); }
+    function esc(e) { if (e.key === 'Escape') close(); }
+    document.addEventListener('keydown', esc);
+    box.appendChild(el('div', { class: 'sth' }, [el('b', { text: title }), el('button', { class: 'x', text: '✕', onclick: close })]));
+    ui.root.appendChild(box);
+    return { box: box, close: close };
+  }
+  function bar(name, n, max, extra) {
+    return el('div', { class: 'stbar' }, [el('span', { class: 'stlab', text: name }),
+      el('span', { class: 'sttrack' }, [el('span', { class: 'stfill', style: 'width:' + (max ? Math.max(2, Math.round(n / max * 100)) : 0) + '%' })]),
+      el('span', { class: 'stnum', text: String(n) + (extra || '') })]);
+  }
+  function openStats() {
+    var P = smallPanel('statspanel', '📊 My games stats'), all = colEntries(), owned = all.filter(function (e) { return e.owned; });
+    var printed = owned.filter(function (e) { return e.printed; }).length, wish = all.filter(function (e) { return e.wish; }).length;
+    var pct = owned.length ? Math.round(printed / owned.length * 100) : 0;
+    P.box.appendChild(el('div', { class: 'sttiles' }, [
+      el('div', { class: 'sttile' }, [el('b', { text: String(owned.length) }), el('span', { text: 'owned' })]),
+      el('div', { class: 'sttile' }, [el('b', { text: pct + '%' }), el('span', { text: 'covers printed' })]),
+      el('div', { class: 'sttile' }, [el('b', { text: String(wish) }), el('span', { text: 'on wishlist' })]),
+      el('div', { class: 'sttile' }, [el('b', { text: String(Object.keys(owned.reduce(function (o, e) { o[e.p] = 1; return o; }, {})).length) }), el('span', { text: 'consoles' })])]));
+    if (!owned.length) { P.box.appendChild(el('p', { class: 'muted', text: 'Add some games to My games to see your stats.' })); return; }
+    var per = {}; owned.forEach(function (e) { var x = per[e.p] = per[e.p] || { n: 0, pr: 0 }; x.n++; if (e.printed) x.pr++; });
+    var keys = Object.keys(per).sort(function (a, b) { return per[b].n - per[a].n; }), max = per[keys[0]].n;
+    P.box.appendChild(el('div', { class: 'seth', text: 'Games per console (covers printed)' }));
+    keys.forEach(function (k) { P.box.appendChild(bar(label(k), per[k].n, max, '  ·  ' + per[k].pr + ' printed')); });
+    var st = {}; owned.forEach(function (e) { var s = e.status || ''; st[s] = (st[s] || 0) + 1; });
+    var smax = Math.max.apply(null, Object.keys(st).map(function (k) { return st[k]; }));
+    P.box.appendChild(el('div', { class: 'seth', text: 'Play status' }));
+    STATUSES.forEach(function (s) { if (st[s[0]]) P.box.appendChild(bar(s[1], st[s[0]], smax)); });
+  }
+  async function coverFor(g) {
+    if (g.lr) return lrCover(g);
+    var m = await getMainCovers(g.id);
+    return (m && m.covers && m.covers[0]) || null;
+  }
+  async function printMissing(btn) {
+    var miss = colEntries().filter(function (e) { return e.owned && !e.printed; });
+    if (!miss.length) { toast('Every owned game\'s cover is printed 🎉'); return; }
+    var txt = btn.textContent, added = 0, none = [], already = 0;
+    btn.disabled = true;
+    for (var i = 0; i < miss.length; i++) {
+      btn.textContent = '🖨 Finding covers ' + (i + 1) + '/' + miss.length + '…';
+      try {
+        var c = await coverFor(miss[i]);
+        if (c && state.queue.some(function (q) { return q.g && gkey(q.g) === gkey(miss[i]); })) already++;
+        else if (c) { state.queue.push({ g: miss[i], c: c, label: miss[i].t + (c.label ? ' (' + c.label + ')' : '') }); added++; }
+        else none.push(miss[i].t);
+      } catch (e) { none.push(miss[i].t); }
+    }
+    btn.disabled = false; btn.textContent = txt;
+    updateQueueBtn();
+    toast('Added ' + added + ' cover' + (added === 1 ? '' : 's') + ' to the print sheet' + (already ? ' · ' + already + ' already on it' : '') + (none.length ? ' · no cover found for ' + none.join(', ') : ''));
+    if (added || already) openQueue();
+  }
+  function pickToPlay() {
+    var pool = colEntries().filter(function (e) { return e.owned && e.status !== 'beaten' && e.status !== '100'; });
+    if (!pool.length) { toast('Nothing left to play: add games you own to My games, or everything is beaten! 🏁'); return; }
+    var P = smallPanel('pickpanel', '🎲 What to play?'), g = null;
+    var name = el('div', { class: 'pickname' }), meta = el('div', { class: 'muted pickmeta' });
+    function roll() {
+      var prev = g; if (pool.length > 1) { do { g = pool[Math.floor(Math.random() * pool.length)]; } while (g === prev); } else g = pool[0];
+      name.textContent = g.t; meta.textContent = label(g.p) + (g.status === 'backlog' ? '  ·  from your backlog' : g.status === 'playing' ? '  ·  you\'re playing this' : '');
+    }
+    roll();
+    P.box.append(name, meta, el('div', { class: 'vbtns' }, [
+      el('button', { class: 'big', text: 'Open it', onclick: function () { P.close(); openGame(g); } }),
+      el('button', { class: 'ghost', text: '🎲 Pick again', onclick: roll })]),
+      el('p', { class: 'muted', style: 'font-size:12px', text: 'Picks from games you own that aren\'t beaten or 100% yet (' + pool.length + ').' }));
+  }
+  function exportCsv() {
+    var rows = [['Title', 'Console', 'Owned', 'Wishlist', 'Status', 'Cover printed', 'Added', 'Notes']];
+    var stName = {}; STATUSES.forEach(function (s) { stName[s[0]] = s[1].replace(/^[^A-Za-z0-9]+\s*/, ''); });
+    function day(t) { return t ? new Date(t).toISOString().slice(0, 10) : ''; }
+    colEntries().sort(function (a, b) { return label(a.p).localeCompare(label(b.p)) || a.t.localeCompare(b.t); }).forEach(function (e) {
+      rows.push([e.t, label(e.p), e.owned ? 'Yes' : '', e.wish ? 'Yes' : '', e.status ? stName[e.status] || e.status : '', day(e.printed), day(e.added), (e.note || '').replace(/\s+/g, ' ').trim()]);
+    });
+    var csv = '\ufeff' + rows.map(function (r) { return r.map(function (v) { v = String(v == null ? '' : v); if (/^[=+\-@]/.test(v)) v = "'" + v; return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\r\n');
+    var name = 'My games ' + new Date().toISOString().slice(0, 10) + '.csv';
+    if (native('cgSaveText')) window.cgSaveText(name, csv).then(function (p) { toast('Saved ✔  ' + p, p); }, function (e) { toast('Could not save: ' + e); });
+    else { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.setAttribute('data-cg', '1'); document.body.appendChild(a); a.click(); a.remove(); toast('Saved ✔'); }
+  }
+  function showShortcuts() {
+    var P = smallPanel('keyspanel', '⌨ Keyboard shortcuts');
+    [['/', 'Search games'], ['Ctrl + F', 'Search games'], ['Enter', 'Open the first search result'], ['← →', 'Previous / next game in the game window'], ['Esc', 'Close the window that\'s open'], ['?', 'Show these shortcuts']].forEach(function (k) {
+      P.box.appendChild(el('div', { class: 'keyrow' }, [el('kbd', { text: k[0] }), el('span', { text: k[1] })]));
+    });
   }
   function exportCol() {
     var data = JSON.stringify({ app: 'Cover Grabber', version: APP_VERSION, saved: new Date().toISOString(), games: state.col }, null, 1);
@@ -1883,6 +1993,7 @@
       el('p', { class: 'setabout', text: 'Cover Grabber v' + APP_VERSION + '  ·  Made in the UK 🇬🇧' }),
       el('p', { class: 'muted', style: 'font-size:12px;margin:0', text: 'An unofficial fan tool. All covers come from The Cover Project; please support them.' }),
       el('div', { class: 'setrow' }, [
+        el('button', { class: 'ghost setbtn', text: '⌨ Shortcuts', onclick: function () { close(); showShortcuts(); } }),
         el('button', { class: 'ghost setbtn', text: 'What\'s new', onclick: function () { openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/CHANGELOG.md'); } }),
         el('button', { class: 'ghost setbtn', text: 'Known issues', onclick: function () { openExternal('https://github.com/theoddmanghh/cover-grabber/blob/main/KNOWN-ISSUES.md'); } }),
         el('button', { class: 'ghost setbtn', text: '❤ Support The Cover Project', onclick: function () { openExternal(SUPPORT); } })])
@@ -2538,7 +2649,7 @@
     label: label,
     platforms: PLATFORMS.map(function (p) { return { key: p.key, label: p.label, color: p.color }; }),
     color: function (k) { var p = platOf(k); return p ? p.color : '#888'; },
-    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, openGame: openGame, pdcGames: pdcGames, verNewer: verNewer, checkUpdate: checkUpdate, readShelf: readShelf, readBarcode: readBarcode, matchText: matchText, pdcKey: pdcKey },
+    _t: { gameInfo: function (g) { return gameInfo(g, true); }, lrFind: lrFind, lrGames: lrGames, lrCover: lrCover, wikiFor: wikiFor, srFor: srFor, looseName: looseName, colGet: colGet, colSet: colSet, printMissing: printMissing, openGame: openGame, pdcGames: pdcGames, verNewer: verNewer, checkUpdate: checkUpdate, readShelf: readShelf, readBarcode: readBarcode, matchText: matchText, pdcKey: pdcKey },
     search: async function (q, progress, only) {
       var plats = only && only !== 'all' ? PLATFORMS.filter(function (p) { return p.key === only; }) : PLATFORMS;
       var need = plats.filter(function (p) { return !state.games[p.key]; });
@@ -2618,7 +2729,13 @@
     '.addtool .addsrc{display:flex;gap:8px;margin-bottom:8px}.addtool .addsrc .ghost{flex:1;margin:0}',
     '.addtool .addcamsel{width:100%;margin-bottom:8px;padding:7px 10px;border-radius:10px;background:var(--o0c0b10,#0c0b10);color:inherit;border:1px solid var(--o34303f,#34303f)}',
     '.addtool .addcam{margin-bottom:8px}.addtool .addvid{display:block;width:100%;max-height:300px;border-radius:10px;background:#000;margin-bottom:8px;object-fit:contain}',
-    '.coladd{padding:8px 12px;white-space:nowrap}',
+    '.coladd{padding:7px 11px;white-space:nowrap}.colacts{gap:8px;margin-top:8px}.colrow .colstats{flex:1;min-width:140px}',
+    '.midpanel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
+    '.sttiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 14px}.sttile{background:var(--o2a2636,#2a2636);border-radius:10px;padding:10px;text-align:center}.sttile b{display:block;font-size:22px}.sttile span{font-size:11px;color:var(--o9d97ad,#9d97ad)}',
+    '.statspanel .seth{font-weight:800;margin:10px 0 6px}.stbar{display:grid;grid-template-columns:110px 1fr auto;gap:8px;align-items:center;margin:4px 0;font-size:13px}',
+    '.sttrack{height:10px;border-radius:5px;background:var(--o2a2636,#2a2636);overflow:hidden}.stfill{display:block;height:100%;border-radius:5px;background:var(--offd23f,#ffd23f)}.stnum{white-space:nowrap;color:var(--o9d97ad,#9d97ad)}',
+    '.pickname{font-size:24px;font-weight:800;margin:12px 0 4px}.pickmeta{margin-bottom:6px}',
+    '.keyrow{display:flex;gap:12px;align-items:center;margin:6px 0}.keyrow kbd{min-width:70px;text-align:center;padding:3px 8px;border-radius:6px;background:var(--o2a2636,#2a2636);border:1px solid var(--o34303f,#34303f);font:600 12px inherit}',
     '.settings{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 40px);overflow:auto;z-index:8000}',
     '.settings .setsec{border-top:1px solid var(--o34303f,#34303f);padding:12px 0 6px}.settings .seth{font-weight:800;margin-bottom:8px}',
     '.settings .setrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.settings .setbtn{padding:7px 12px}',
