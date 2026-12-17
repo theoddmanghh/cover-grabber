@@ -7,11 +7,28 @@ android {
         applicationId 'net.covergrabber.app'
         minSdk 29
         targetSdk 34
-        versionCode 1
-        versionName '1.0.0'
+        // CG_VERSION comes from the release build (e.g. 1.8.7 -> versionCode 10807), so Android sees each update as newer
+        def ver = (System.getenv('CG_VERSION') ?: '').replaceFirst(/^v/, '')
+        def m = ver =~ /^(\d+)\.(\d+)\.(\d+)$/
+        versionCode m.matches() ? (m.group(1).toInteger() * 10000 + m.group(2).toInteger() * 100 + m.group(3).toInteger()) : 1
+        versionName m.matches() ? ver : '0.0.0-dev'
+    }
+    signingConfigs {
+        // the same key for every release (from the ANDROID_KEYSTORE secret), so updates install over the old app
+        release {
+            def ks = System.getenv('CG_KEYSTORE')
+            if (ks && new File(ks).exists()) {
+                storeFile new File(ks)
+                storeType 'pkcs12'
+                storePassword System.getenv('CG_KEYSTORE_PASSWORD')
+                keyAlias 'covergrabber'
+                keyPassword System.getenv('CG_KEYSTORE_PASSWORD')
+            }
+        }
     }
     buildTypes {
-        release { minifyEnabled false; signingConfig signingConfigs.debug }
+        // without the secret (test builds, forks) it falls back to a throwaway debug key
+        release { minifyEnabled false; signingConfig(System.getenv('CG_KEYSTORE') ? signingConfigs.release : signingConfigs.debug) }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

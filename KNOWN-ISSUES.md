@@ -9,7 +9,7 @@ Read this before reporting a problem. Most of these are expected, and most have 
 
 **Updating**
 - **Update now** works in the Windows and Linux apps. If Cover Grabber is in a folder it isn't allowed to change (like Program Files), the update can't be saved there; use **Download** instead, or keep the app somewhere like your Desktop or Documents.
-- **Android:** if Android says the app can't be installed over the old one, uninstall the old version first (your My games list can be backed up in Settings first).
+- **Android:** going from 1.8.6 or older to 1.8.7, Android says the app can't be installed over the old one, because 1.8.7 is signed with a new permanent key. Back up My games in Settings, uninstall the old version once, then install 1.8.7 and restore. From 1.8.7 on, updates install over the top.
 - **Mac:** updates are still downloaded from the release page.
 
 **Scanning**
@@ -21,6 +21,8 @@ Read this before reporting a problem. Most of these are expected, and most have 
 **My games**
 - **Print missing** looks up each game's cover one at a time, so a big collection takes a little while; the button shows its progress. It isn't available in the offline copy.
 - **Sort by recently added** only knows dates for games added in 1.8.6 or later; older ones go to the end.
+- **Prices you paid are in £ only**, and are only what you type in. Cover Grabber doesn't look up what a game is worth (use the 💷 Value tab for that).
+- **Lent out** is a reminder for you, not a loan system: nothing is sent to the person who has the game.
 
 **Value**
 - **The 💷 Value tab opens live prices on eBay UK, CeX and PriceCharting** in your browser. Cover Grabber doesn't show prices itself, because there's no free source it's allowed to read them from, and prices change daily. On PriceCharting, switch the currency to £ at the top of the site.
