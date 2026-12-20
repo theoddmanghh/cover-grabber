@@ -2,6 +2,18 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.10
+**Homebrew boxes made from each app's real logo and art** 📦🎮
+
+- **Every homebrew box is now made ahead of time**, ready to go, instead of being built on your computer.
+- **Each box uses the app's own logo and pictures** from its store page and its project page: the real logo on the front (Homebrew Channel banners for Wii, the store title banner for Wii U, Switch, 3DS and DS), the app's real key art, and its real screenshots on the back.
+- **Front:** the console strip, the real logo big with a shiny reflection, the key art in a frame, a HOMEBREW badge and who made it. Dark logos sit on a light card so they stand out.
+- **Spine:** the real logo runs down it when it's wide enough, otherwise the name.
+- **Back:** the logo, a tagline, framed screenshots, what it does, a ★ feature list and a small-print panel.
+- **About 1,450 boxes:** Wii (about 300), Wii U (about 220), Switch (about 460), 3DS (about 390) and DS (about 80).
+- **Only apps with a finished box are listed.** About 60 apps had no pictures anywhere, so they're hidden for now.
+- **Boxes load faster**: the box picture appears straight away on hover and click, and goes into the cover maker in about a second.
+
 ## 1.8.9
 **Homebrew boxes that look like real game boxes** 📦✨
 

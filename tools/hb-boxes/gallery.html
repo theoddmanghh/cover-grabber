@@ -1,0 +1,8 @@
+<!doctype html><meta charset="utf-8"><title>Boxes</title>
+<style>body{background:#222;color:#eee;font:11px Segoe UI;margin:4px}#o{display:flex;flex-wrap:wrap;gap:4px}.c{width:min-content}img{height:var(--h,140px);display:block}span{display:block;white-space:nowrap;overflow:hidden}</style>
+<div id=o></div><script>
+(async function(){var q=new URLSearchParams(location.search),p=q.get('p'),f=+(q.get('from')||0),t=+(q.get('to')||60);
+if(q.get('h'))document.body.style.setProperty('--h',q.get('h')+'px');
+var m=(await fetch('all/manifest.json').then(r=>r.json())).filter(a=>!p||a.p===p).slice(f,t);
+m.forEach(function(a,i){var d=document.createElement("div");d.className="c";d.innerHTML='<img src="out/'+encodeURIComponent(a.key.replace(/[^A-Za-z0-9._-]/g,'_'))+'.jpg"><span>'+(f+i)+' '+a.key+'</span>';o.appendChild(d);});})();
+</script>

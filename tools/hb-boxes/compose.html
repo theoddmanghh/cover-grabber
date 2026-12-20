@@ -1,0 +1,33 @@
+<!doctype html><meta charset="utf-8"><title>Homebrew box maker</title>
+<style>body{background:#222;color:#eee;font:12px Segoe UI;margin:6px}#o{display:flex;flex-wrap:wrap;gap:8px}.b{display:flex;flex-direction:column;width:min-content}.b img{height:var(--h,300px)}.b span{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style>
+<div id=st>Making boxes…</div><div id=o></div>
+<script>
+function need(u) { return new Promise(function (r) { var e = document.createElement('script'); e.src = u + '?' + Date.now(); e.onload = r; document.head.appendChild(e); }); }
+// ?p=wii (console)  &only=id1,id2  &save=1 (send finished boxes to the saving server)  &h=300 (preview height)
+(async function () {
+  await need('lib.js'); await need('compose.js');
+  var q = new URLSearchParams(location.search), p = q.get('p'), only = q.get('only'), save = q.get('save');
+  if (q.get('h')) document.body.style.setProperty('--h', q.get('h') + 'px');
+  window.HB_DIR = q.get('dir') || 'assets'; var dpi = +(q.get('dpi') || 0); if (dpi) HBBOX.setDpi(dpi);
+  var from = +(q.get('from') || 0), to = +(q.get('to') || 1e9);
+  var list = await fetch(HB_DIR + '/manifest.json').then(function (r) { return r.json(); });
+  var picks = await fetch('picks.json').then(function (r) { return r.ok ? r.json() : {}; }, function () { return {}; });
+  list = list.filter(function (a) { return (!p || a.p === p) && (!only || only.split(',').indexOf(a.id) >= 0) && !(picks[a.key] && picks[a.key].skip); }).slice(from, to);
+  var keep = q.get('nopreview') ? 0 : 1;
+  var done = [];
+  for (var i = 0; i < list.length; i++) {
+    var a = list[i], r; try { r = await HBBOX.makeBox(a, picks[a.key]); } catch (err) { console.warn('failed', a.key, err); (window.FAILED = window.FAILED || []).push(a.key); continue; }
+    var url = r.canvas.toDataURL('image/jpeg', 0.88);
+    var d = document.createElement('div'); d.className = 'b';
+    var im = new Image(); im.src = url; d.appendChild(im);
+    var s = document.createElement('span'); s.textContent = (i + 1) + '. ' + a.t + ' — logo:' + (r.plan.logo || '-') + (r.plan.plate ? '(plate)' : '') + ' art:' + (r.plan.art || '-'); d.appendChild(s);
+    if (keep) o.appendChild(d); st.textContent = (i + 1) + ' / ' + list.length;
+    if (save) {
+      var blob = await new Promise(function (res) { r.canvas.toBlob(res, 'image/jpeg', 0.82); });
+      await fetch('/save?name=' + encodeURIComponent(a.key + '.jpg'), { method: 'POST', body: blob });
+    }
+    done.push({ key: a.key, plan: r.plan });
+  }
+  window.DONE = done; st.textContent = done.length + ' boxes' + (save ? ' saved' : '');
+})();
+</script>

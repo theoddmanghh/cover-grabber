@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.9';
+  var APP_VERSION = '1.8.10';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -858,17 +858,23 @@
       return JSON.parse(new TextDecoder().decode(u8));
     }
   }
+  // The finished homebrew boxes live on the repo's "boxes" branch; only apps that have one are listed.
+  var HB_BOXES = 'https://raw.githubusercontent.com/theoddmanghh/cover-grabber/boxes/';
+  function hbWithBoxes(list, idx) {
+    return list.filter(function (g) { var f = idx[g.p] && idx[g.p][g.id]; if (f) g.box = HB_BOXES + g.p + '/' + f; return !!f; });
+  }
   // Lists are kept for a day, and an older copy is used if the store can't be reached.
   function hbLoad(src) {
     if (hbData[src]) return Promise.resolve(hbData[src]);
     if (hbLoading[src]) return hbLoading[src];
     hbLoading[src] = (async function () {
-      var c = null; try { c = await cacheGet('hb2_' + src); } catch (e) { }
+      var c = null; try { c = await cacheGet('hb3_' + src); } catch (e) { }
       if (c && c.list && Date.now() - c.at < 864e5) return (hbData[src] = c.list);
       try {
-        var list = hbParse(src, await hbJson(HB_SRC[src].url));
+        var got = await Promise.all([hbJson(HB_SRC[src].url), hbJson(HB_BOXES + 'index.json')]);
+        var list = hbWithBoxes(hbParse(src, got[0]), got[1]);
         if (!list.length) throw new Error('the list came back empty');
-        cachePut('hb2_' + src, { at: Date.now(), list: list });
+        cachePut('hb3_' + src, { at: Date.now(), list: list });
         return (hbData[src] = list);
       } catch (e) {
         if (c && c.list) { toast('Showing the homebrew list from ' + new Date(c.at).toLocaleDateString() + ' (couldn\'t refresh it)'); return (hbData[src] = c.list); }
@@ -993,13 +999,6 @@
     ui.grid.appendChild(frag);
     ui.more.style.display = list.length > state.shown ? 'block' : 'none';
   }
-  // the finished box as a picture, made once per app and size
-  var hbBoxes = {};
-  function hbBox(g, ppm) {
-    var k = g.p + ':' + g.id + '@' + ppm;
-    if (!hbBoxes[k]) hbBoxes[k] = window.__cgDesigner.hbCover(g, ppm).then(function (c) { return c.toDataURL('image/jpeg', 0.9); }, function (e) { delete hbBoxes[k]; throw e; });
-    return hbBoxes[k];
-  }
   function hbOpen(g) {
     curGame = g;
     var h = HB[g.p];
@@ -1007,11 +1006,11 @@
     ui.panel.innerHTML = '';
     var im = g.icon ? el('img', { alt: '', src: g.icon, onload: function (e) { if (Math.max(e.target.naturalWidth, e.target.naturalHeight) < 96) e.target.classList.add('px'); } }) : el('span', { class: 'hbnoimg', text: '🧩' });
     var kind = (HB_CATS.find(function (c) { return c[0] === g.cat; }) || ['', ''])[1].replace(/^\S+\s/, '');
-    var cover = el('div', { class: 'hbwait', text: 'Making the box…' });
-    hbBox(g, 4.5).then(function (u) {
-      if (curGame !== g) return;
-      cover.replaceWith(el('img', { class: 'hbbox', alt: 'Box for ' + g.t, src: u, title: 'Click to print or edit this box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } }));
-    }, function () { cover.textContent = 'Couldn\'t make the box picture (no internet?).'; });
+    var cover = el('div', { class: 'hbwait', text: 'Loading the box…' });
+    var bi = el('img', { class: 'hbbox', alt: 'Box for ' + g.t, title: 'Click to print or edit this box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } });
+    bi.onload = function () { if (curGame === g) cover.replaceWith(bi); };
+    bi.onerror = function () { cover.textContent = 'Couldn\'t load the box picture (no internet?).'; };
+    bi.src = g.box;
     var box = el('div', { class: 'box' }, [
       el('div', { class: 'boxhead' }, [
         el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: 'Homebrew · ' + h.label + (g.a ? ' · by ' + g.a : '') })]),
@@ -1067,7 +1066,7 @@
     else thumbSrc(src).then(function (s) { if (s) im.src = s; else holder.classList.add('none'); }, function () { holder.classList.add('none'); });
   }
   async function pvFetch(g) {
-    if (g.hb) return hbBox(g, 2.4);
+    if (g.hb) return g.box;
     if (g.lr) return lrUrl(g.p, g.lr);
     if (g.pdc) return PDC_SITE + 'images2/covers/' + g.pdc[0].serial + '.jpg';
     var k = pvKey(g);
