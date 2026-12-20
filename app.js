@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.8';
+  var APP_VERSION = '1.8.9';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -809,6 +809,15 @@
   }
   function hbClip(t, n) { t = String(t || '').replace(/\\n/g, '\n').replace(/\r/g, '').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; }
   // Every source becomes the same small shape: { hb, id, p, t, a (author), d (short), ld (long), cat, icon, page, pop, date }
+  function hbCtl(list) {
+    var seen = {};
+    return (list || []).filter(function (n) { if (!n || /sd/i.test(n) || seen[n]) return false; seen[n] = 1; return true; });
+  }
+  function hbShotList(base, n) {
+    var out = [];
+    for (var i = 1; i <= Math.min(3, n || 0); i++) out.push(base + 'screen' + i + '.png');
+    return out.length ? out : [base + 'screen.png'];
+  }
   function hbParse(src, raw) {
     var out = [], S = HB_SRC[src];
     if (src === 'osc') {
@@ -816,13 +825,13 @@
       raw.forEach(function (x) {
         if (x.supported_platforms && x.supported_platforms.indexOf('wii') < 0 && x.supported_platforms.indexOf('vwii') < 0) return;
         out.push({ hb: 1, id: x.slug, p: 'wii', t: x.name, a: x.author || '', d: hbClip(x.description && x.description.short, 160), ld: hbClip(x.description && x.description.long, 700),
-          cat: hbCat(x.category), icon: x.url && x.url.icon, page: 'https://oscwii.org/library/app/' + encodeURIComponent(x.slug), pop: top[norm(x.name)] || 0, date: hbDate(x.release_date), v: x.version || '', src: S.name });
+          cat: hbCat(x.category), icon: x.url && x.url.icon, page: 'https://oscwii.org/library/app/' + encodeURIComponent(x.slug), pop: top[norm(x.name)] || 0, ctl: hbCtl(x.peripherals), date: hbDate(x.release_date), v: x.version || '', src: S.name });
       });
     } else if (src === 'wiiu' || src === 'sw') {
       (raw.packages || []).forEach(function (x) {
         if (/theme/i.test(x.category) && src === 'sw') return; // hundreds of menu themes would drown the apps
         out.push({ hb: 1, id: x.name, p: src, t: x.title || x.name, a: x.author || '', d: hbClip(x.description, 160), ld: hbClip(x.details || x.description, 700),
-          cat: hbCat(x.category), icon: S.cdn + '/packages/' + encodeURIComponent(x.name) + '/icon.png', page: x.url || '', pop: x.app_dls || 0, date: hbDate(x.appCreated || x.updated), v: x.version || '', src: S.name });
+          cat: hbCat(x.category), icon: S.cdn + '/packages/' + encodeURIComponent(x.name) + '/icon.png', shots: hbShotList(S.cdn + '/packages/' + encodeURIComponent(x.name) + '/', x.screens), page: x.url || '', pop: x.app_dls || 0, date: hbDate(x.appCreated || x.updated), v: x.version || '', src: S.name });
       });
     } else if (src === 'udb') {
       raw.forEach(function (x) {
@@ -830,7 +839,7 @@
         ['3ds', 'ds'].forEach(function (k) {
           if (sys.indexOf(k) < 0) return;
           out.push({ hb: 1, id: x.slug, p: k, t: x.title, a: x.author || '', d: hbClip(x.description, 160), ld: hbClip(x.long_description || x.description, 700),
-            cat: hbCat((x.categories || [])[0]), icon: x.icon || x.image, page: 'https://db.universal-team.net/' + k + '/' + encodeURIComponent(x.slug), pop: x.stars || 0,
+            cat: hbCat((x.categories || [])[0]), icon: x.icon || x.image, art: x.image && x.image !== x.icon ? x.image : '', shots: (x.screenshots || []).map(function (y) { return y && y.url; }).filter(Boolean).slice(0, 3), page: 'https://db.universal-team.net/' + k + '/' + encodeURIComponent(x.slug), pop: x.stars || 0,
             date: hbDate(x.created || x.updated), v: x.version || '', src: S.name });
         });
       });
@@ -854,12 +863,12 @@
     if (hbData[src]) return Promise.resolve(hbData[src]);
     if (hbLoading[src]) return hbLoading[src];
     hbLoading[src] = (async function () {
-      var c = null; try { c = await cacheGet('hb_' + src); } catch (e) { }
+      var c = null; try { c = await cacheGet('hb2_' + src); } catch (e) { }
       if (c && c.list && Date.now() - c.at < 864e5) return (hbData[src] = c.list);
       try {
         var list = hbParse(src, await hbJson(HB_SRC[src].url));
         if (!list.length) throw new Error('the list came back empty');
-        cachePut('hb_' + src, { at: Date.now(), list: list });
+        cachePut('hb2_' + src, { at: Date.now(), list: list });
         return (hbData[src] = list);
       } catch (e) {
         if (c && c.list) { toast('Showing the homebrew list from ' + new Date(c.at).toLocaleDateString() + ' (couldn\'t refresh it)'); return (hbData[src] = c.list); }
@@ -972,7 +981,8 @@
         im.onload = function () { if (Math.max(im.naturalWidth, im.naturalHeight) < 96) im.classList.add('px'); };
         im.onerror = function () { im.replaceWith(el('span', { class: 'hbnoimg', text: '🧩' })); };
       }
-      frag.appendChild(el('button', { class: 'card hbcard', style: '--pc:' + h.color, onclick: function () { hbOpen(g); } }, [
+      frag.appendChild(el('button', { class: 'card hbcard', style: '--pc:' + h.color, onclick: function () { hoverHide(); hbOpen(g); },
+        onmouseenter: function (e) { hoverShow(e.currentTarget, g); }, onmouseleave: function () { hoverHide(); } }, [
         el('span', { class: 'hbi' }, [im || el('span', { class: 'hbnoimg', text: '🧩' })]),
         el('span', { class: 'title', text: g.t }),
         g.a ? el('span', { class: 'hba', text: 'by ' + g.a }) : null,
@@ -983,6 +993,13 @@
     ui.grid.appendChild(frag);
     ui.more.style.display = list.length > state.shown ? 'block' : 'none';
   }
+  // the finished box as a picture, made once per app and size
+  var hbBoxes = {};
+  function hbBox(g, ppm) {
+    var k = g.p + ':' + g.id + '@' + ppm;
+    if (!hbBoxes[k]) hbBoxes[k] = window.__cgDesigner.hbCover(g, ppm).then(function (c) { return c.toDataURL('image/jpeg', 0.9); }, function (e) { delete hbBoxes[k]; throw e; });
+    return hbBoxes[k];
+  }
   function hbOpen(g) {
     curGame = g;
     var h = HB[g.p];
@@ -990,6 +1007,11 @@
     ui.panel.innerHTML = '';
     var im = g.icon ? el('img', { alt: '', src: g.icon, onload: function (e) { if (Math.max(e.target.naturalWidth, e.target.naturalHeight) < 96) e.target.classList.add('px'); } }) : el('span', { class: 'hbnoimg', text: '🧩' });
     var kind = (HB_CATS.find(function (c) { return c[0] === g.cat; }) || ['', ''])[1].replace(/^\S+\s/, '');
+    var cover = el('div', { class: 'hbwait', text: 'Making the box…' });
+    hbBox(g, 4.5).then(function (u) {
+      if (curGame !== g) return;
+      cover.replaceWith(el('img', { class: 'hbbox', alt: 'Box for ' + g.t, src: u, title: 'Click to print or edit this box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } }));
+    }, function () { cover.textContent = 'Couldn\'t make the box picture (no internet?).'; });
     var box = el('div', { class: 'box' }, [
       el('div', { class: 'boxhead' }, [
         el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: 'Homebrew · ' + h.label + (g.a ? ' · by ' + g.a : '') })]),
@@ -999,6 +1021,7 @@
           el('button', { class: 'x', title: 'Close (Esc)', text: '✕', onclick: closePanel })
         ])
       ]),
+      el('div', { class: 'hbcover' }, [cover]),
       el('div', { class: 'hbinfo' }, [
         el('div', { class: 'hbbig' }, [im]),
         el('div', { class: 'hbtext' }, [
@@ -1008,7 +1031,7 @@
         ])
       ]),
       el('div', { class: 'boxfoot' }, [
-        el('button', { class: 'big', text: '🎨 Make an official-style ' + h.label + ' case', onclick: function () { closePanel(); window.__cgDesigner.homebrew(Object.assign({ pl: h.label }, g)); } }),
+        el('button', { class: 'big', text: '🖨 Print or edit this ' + h.label + ' box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } }),
         g.page ? el('button', { class: 'ghost', text: 'About it on ' + g.src + ' ↗', onclick: function () { openExternal(g.page); } }) : null
       ])
     ]);
@@ -1044,6 +1067,7 @@
     else thumbSrc(src).then(function (s) { if (s) im.src = s; else holder.classList.add('none'); }, function () { holder.classList.add('none'); });
   }
   async function pvFetch(g) {
+    if (g.hb) return hbBox(g, 2.4);
     if (g.lr) return lrUrl(g.p, g.lr);
     if (g.pdc) return PDC_SITE + 'images2/covers/' + g.pdc[0].serial + '.jpg';
     var k = pvKey(g);
@@ -3304,6 +3328,9 @@
     '.hbnoimg{font-size:34px;opacity:.6}.hba{font-size:11.5px;color:var(--mut);margin-top:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}',
     '.hbrank{font-size:11px;font-weight:800;color:var(--mut)}',
     '.v2 .hbcard>*{order:0!important}.v2 .hbcard .hba{margin-top:-4px;padding:0 12px;box-sizing:border-box}.v2 .hbcard .row{margin-bottom:10px}',
+    '.hbcover{padding:14px 20px 0;text-align:center}',
+    '.hbbox{max-width:100%;max-height:56vh;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.45);cursor:pointer;display:block;margin:0 auto}',
+    '.hbwait{padding:70px 10px;opacity:.7;border:1px dashed rgba(127,127,127,.4);border-radius:8px}',
     '.hbinfo{display:flex;gap:18px;padding:16px 20px;overflow:auto;flex:1;min-height:0}',
     '.hbbig{flex:none;width:180px;height:150px;display:flex;align-items:center;justify-content:center;background:#0003;border-radius:12px}.hbbig img{max-width:160px;max-height:130px}.hbbig img.px{width:128px;height:128px}',
     '.hbtext{flex:1;min-width:0}.hbmeta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.hbmeta span{font-size:11.5px;font-weight:700;background:var(--s2);color:var(--tx2);padding:3px 8px;border-radius:6px}',

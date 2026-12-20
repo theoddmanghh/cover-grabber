@@ -11,8 +11,10 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Homebrew needs the internet.** The lists come straight from the Open Shop Channel, the Homebrew App Store and Universal-DB, and are kept for a day. If a store is down, the last list you saw is used.
 - **PS Vita and PSP homebrew aren't included yet.** The Vita homebrew database wasn't answering when this was made.
 - **Wii apps are ranked by how well-known they are**, because the Open Shop Channel doesn't share download counts. Wii U and Switch are ranked by downloads, 3DS and DS by GitHub stars.
-- **Icons are small** for some apps (3DS icons are 48×48), so the art on their case is chunky on purpose rather than blurry. You can drop in a better picture in the cover maker.
-- **Homebrew covers say "HOMEBREW"** on the front. Click it in the cover maker and delete it if you don't want it.
+- **Homebrew boxes are made by Cover Grabber**, not scanned from real boxes, because homebrew never came in a box. The logo is built from the app's name, so a very long name gets smaller letters or goes onto two lines.
+- **Screenshots on the back only appear when the store has them.** Wii apps have none, so the back shows the app's own little picture in a frame instead.
+- **The box goes into the cover maker as one picture.** Add text, stickers or your own art on top, but the logo and back text themselves can't be edited one by one.
+- **The barcode on the back is decoration** and doesn't mean anything.
 - **Cover Grabber doesn't download or install homebrew.** "About it" just opens the app's page.
 
 **Updating**

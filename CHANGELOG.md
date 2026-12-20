@@ -2,6 +2,18 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.9
+**Homebrew boxes that look like real game boxes** 📦✨
+
+- **A whole box, made for you:** every homebrew app now gets a finished front, spine and back, laid out like a real game box.
+  - **Front:** the console's strip (Wii tab, Wii U band, Switch band, 3DS and DS side strips), a proper **title logo** made from the app's name in its own colours, light-burst key art, a HOMEBREW badge and who made it.
+  - **Logos come in different styles**: chunky cartoon, retro 3D, chrome and glowing tech, picked by the kind of app, so they don't all look the same.
+  - **Back:** a tagline, framed screenshots where the store has them, a description, a ★ feature list (what it is, controllers it works with, downloads, version, who made it), and a small-print panel with a barcode.
+  - **Spine:** the console's colour block at the top, the name down the middle, the icon at the bottom.
+- **Hover over a homebrew app to see its box** pop up, just like normal games.
+- **Click one to see the box big**, then **🖨 Print or edit this box** puts the whole thing in the cover maker at full print size.
+- Wii's little store pictures no longer go on the front of the box (they looked like screenshots).
+
 ## 1.8.8
 **Homebrew: make a proper case for the apps you actually use** 🧩
 
