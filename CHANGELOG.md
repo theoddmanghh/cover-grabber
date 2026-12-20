@@ -3,14 +3,13 @@
 Newest first. Each version also lists problems that were found in it and fixed later.
 
 ## 1.8.7
-**Lending, what you paid, and Android updates that install properly** 🤝💷📱
+**Lending and what you paid** 🤝💷
 
 - **🤝 Lent-out tracker:** open a game, tap **＋ My games** and type who has it in **Lent to**. The game gets a 🤝 badge, the pill says "Lent to Sam", and the date is remembered. Tap **↩ Returned** when you get it back.
   - New **🤝 Lent out** filter in My games.
   - **📊 Stats** lists every game that's out, who has it and for how many days. Tap one to open it.
 - **💷 What you paid:** a new **I paid (£)** box in the same place. **📊 Stats** now shows what you've spent in total, the average per game, your most expensive game, and spending per console.
 - **📄 Spreadsheet export** has three new columns: Paid (£), Lent to and Lent on.
-- **📱 Android updates install over the old app.** Every Android download is now signed with the same key and carries its real version number, so **Update** installs on top instead of saying "app not installed". Because the key changed, you need to **uninstall the old Android app once** before installing 1.8.7 (back up My games in Settings first). After that, updates just install.
 
 ## 1.8.6
 **More for your collection: stats, print everything missing, and "what should I play?"** 📊🖨🎲

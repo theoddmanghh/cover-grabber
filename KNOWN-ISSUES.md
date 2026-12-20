@@ -9,7 +9,7 @@ Read this before reporting a problem. Most of these are expected, and most have 
 
 **Updating**
 - **Update now** works in the Windows and Linux apps. If Cover Grabber is in a folder it isn't allowed to change (like Program Files), the update can't be saved there; use **Download** instead, or keep the app somewhere like your Desktop or Documents.
-- **Android:** going from 1.8.6 or older to 1.8.7, Android says the app can't be installed over the old one, because 1.8.7 is signed with a new permanent key. Back up My games in Settings, uninstall the old version once, then install 1.8.7 and restore. From 1.8.7 on, updates install over the top.
+- **Android:** if Android says the app can't be installed over the old one, uninstall the old version first (your My games list can be backed up in Settings first).
 - **Mac:** updates are still downloaded from the release page.
 
 **Scanning**
