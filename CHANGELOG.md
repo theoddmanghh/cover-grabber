@@ -2,7 +2,7 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
-## 1.8.10
+## 1.9.0
 **Homebrew boxes made from each app's real logo and art** 📦🎮
 
 - **Every homebrew box is now made ahead of time**, ready to go, instead of being built on your computer.
