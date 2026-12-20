@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.9.0';
+  var APP_VERSION = '1.9.1';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -999,6 +999,27 @@
     ui.grid.appendChild(frag);
     ui.more.style.display = list.length > state.shown ? 'block' : 'none';
   }
+  // the finished box picture as a file (straight from GitHub, or through the app if the browser can't)
+  async function hbFile(g) {
+    try { var r = await fetch(g.box); if (!r.ok) throw new Error('HTTP ' + r.status); return { blob: await r.blob(), ext: 'jpg' }; }
+    catch (e) { if (native('cgHttpGet')) return viaNative(g.box); throw new Error('couldn\'t get the box (no internet?)'); }
+  }
+  async function hbDownload(g) {
+    var name = safeName(g.t) + ' (' + HB[g.p].label + ' homebrew box).jpg';
+    try {
+      if (!native('cgSave')) throw new Error('no native save');
+      toast('Downloading ' + g.t + '…');
+      var f = await hbFile(g), saved = await window.cgSave(HB[g.p].label, name, await blobToB64(f.blob));
+      toast('Saved ✔  ' + saved, saved);
+    } catch (err) {
+      try {
+        var f2 = await hbFile(g), a = document.createElement('a');
+        a.href = URL.createObjectURL(f2.blob); a.download = name; a.setAttribute('data-cg', '1');
+        document.body.appendChild(a); a.click(); a.remove();
+        toast('Downloading with the browser (check your Downloads folder)');
+      } catch (e2) { toast('Could not download: ' + e2.message); }
+    }
+  }
   function hbOpen(g) {
     curGame = g;
     var h = HB[g.p];
@@ -1007,7 +1028,7 @@
     var im = g.icon ? el('img', { alt: '', src: g.icon, onload: function (e) { if (Math.max(e.target.naturalWidth, e.target.naturalHeight) < 96) e.target.classList.add('px'); } }) : el('span', { class: 'hbnoimg', text: '🧩' });
     var kind = (HB_CATS.find(function (c) { return c[0] === g.cat; }) || ['', ''])[1].replace(/^\S+\s/, '');
     var cover = el('div', { class: 'hbwait', text: 'Loading the box…' });
-    var bi = el('img', { class: 'hbbox', alt: 'Box for ' + g.t, title: 'Click to print or edit this box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } });
+    var bi = el('img', { class: 'hbbox', alt: 'Box for ' + g.t, title: 'Click to edit this box in the cover maker', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } });
     bi.onload = function () { if (curGame === g) cover.replaceWith(bi); };
     bi.onerror = function () { cover.textContent = 'Couldn\'t load the box picture (no internet?).'; };
     bi.src = g.box;
@@ -1030,7 +1051,19 @@
         ])
       ]),
       el('div', { class: 'boxfoot' }, [
-        el('button', { class: 'big', text: '🖨 Print or edit this ' + h.label + ' box', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } }),
+        el('div', { class: 'cbtns' }, [
+          el('button', { class: 'big', style: 'white-space:nowrap', text: '⬇ Download', onclick: function () { hbDownload(g); } }),
+          el('button', { class: 'big alt', text: '🖨 Print', onclick: async function (e) {
+            var b = e.currentTarget; b.disabled = true; b.textContent = 'Getting it…';
+            try {
+              if (!window.__cgPrint) throw new Error('printing is not available here');
+              var f = await hbFile(g);
+              window.__cgPrint.dialog(URL.createObjectURL(f.blob), { caseKey: window.__cgPrint.caseFor(g.p), title: g.t, onPrinted: function () { markPrinted(g); } });
+            } catch (err) { toast('Could not print: ' + err.message); }
+            b.disabled = false; b.textContent = '🖨 Print';
+          } })
+        ]),
+        el('button', { class: 'ghost', text: '🎨 Edit this box in the cover maker', onclick: function () { closePanel(); window.__cgDesigner.homebrew(g); } }),
         g.page ? el('button', { class: 'ghost', text: 'About it on ' + g.src + ' ↗', onclick: function () { openExternal(g.page); } }) : null
       ])
     ]);

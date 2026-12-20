@@ -2,6 +2,13 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.9.1
+**Homebrew boxes print like every other game** 🖨
+
+- **🖨 Print** on a homebrew app now opens the proper print menu straight away (real case size, paper, printer adjust, cut marks and the rest), just like normal games.
+- **⬇ Download** saves the box picture.
+- **🎨 Edit this box in the cover maker** is its own button now, for when you want to add your own touches. Clicking the big box picture does the same.
+
 ## 1.9.0
 **Homebrew boxes made from each app's real logo and art** 📦🎮
 
