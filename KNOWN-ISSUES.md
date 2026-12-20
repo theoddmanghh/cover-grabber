@@ -7,6 +7,14 @@ Read this before reporting a problem. Most of these are expected, and most have 
 - **Some consoles only have front covers.** If The Cover Project has nothing for a console, the app shows front box art from libretro instead, and the console's banner says so. Fronts can still be printed at the case's front size.
 - **LaunchBox full covers for older consoles** (PS1, N64, GameCube, Xbox, Dreamcast, Saturn, PSP, Vita, SNES, Genesis) are new and not fully tested; some games won't match.
 
+**Homebrew**
+- **Homebrew needs the internet.** The lists come straight from the Open Shop Channel, the Homebrew App Store and Universal-DB, and are kept for a day. If a store is down, the last list you saw is used.
+- **PS Vita and PSP homebrew aren't included yet.** The Vita homebrew database wasn't answering when this was made.
+- **Wii apps are ranked by how well-known they are**, because the Open Shop Channel doesn't share download counts. Wii U and Switch are ranked by downloads, 3DS and DS by GitHub stars.
+- **Icons are small** for some apps (3DS icons are 48×48), so the art on their case is chunky on purpose rather than blurry. You can drop in a better picture in the cover maker.
+- **Homebrew covers say "HOMEBREW"** on the front. Click it in the cover maker and delete it if you don't want it.
+- **Cover Grabber doesn't download or install homebrew.** "About it" just opens the app's page.
+
 **Updating**
 - **Update now** works in the Windows and Linux apps. If Cover Grabber is in a folder it isn't allowed to change (like Program Files), the update can't be saved there; use **Download** instead, or keep the app somewhere like your Desktop or Documents.
 - **Android:** if Android says the app can't be installed over the old one, uninstall the old version first (your My games list can be backed up in Settings first).

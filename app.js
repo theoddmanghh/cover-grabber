@@ -263,7 +263,7 @@
 
   /* ---------- UI ---------- */
   var state = { platform: 'wii', games: {}, query: '', shown: 240, catIds: {}, offlineIdx: {}, onlyOffline: OFFLINE, favs: {}, recent: [], extra: [], srcLr: {}, theme: 'original', pics: true, col: {}, colFilter: 'all', queue: [] };
-  var APP_VERSION = '1.8.7';
+  var APP_VERSION = '1.8.8';
   function isFav(g) { return !!state.favs[g.p + ':' + g.id]; }
   function toggleFav(g) {
     var k = g.p + ':' + g.id;
@@ -371,9 +371,10 @@
         el('a', { href: '#', class: 'slink support', text: '❤ Support The Cover Project', onclick: function (e) { e.preventDefault(); openExternal(SUPPORT); } })])
     ]);
     ui.style.className = 'slink'; ui.queue.className = 'slink qbtn hidden';
-    var side = el('aside', { class: 'side' }, [brand, ui.chips, el('div', { class: 'stools' }, [ui.queue, ui.style, ui.settings]), footer]);
+    ui.hbTog = hbToggle();
+    var side = el('aside', { class: 'side' }, [brand, ui.hbTog, ui.chips, el('div', { class: 'stools' }, [ui.queue, ui.style, ui.settings]), footer]);
     var main = el('main', { class: 'main' }, [header,
-      (ui.hero = el('div', { class: 'vhead hero' }, [(ui.heroMark = el('div', { class: 'hmark' })), el('div', { class: 'htext' }, [(ui.heroKicker = el('div', { class: 'hkick' })), ui.viewTitle, ui.status]), el('div', { class: 'vtools' }, [ui.bulk, ui.offToggle])])),
+      (ui.hero = el('div', { class: 'vhead hero' }, [(ui.heroMark = el('div', { class: 'hmark' })), el('div', { class: 'htext' }, [(ui.heroKicker = el('div', { class: 'hkick' })), ui.viewTitle, ui.status]), el('div', { class: 'vtools' }, [ui.bulk, ui.offToggle, (ui.hbTools = el('div', { class: 'hbtools hidden' }))])])),
       ui.colbar, ui.recent, ui.grid, ui.more]);
     ui.root.append(side, main, ui.panel, ui.toast);
     document.body.appendChild(ui.root);
@@ -440,6 +441,7 @@
     sms: 'sega master system', gg: 'sega game gear', dc: 'sega dreamcast', sat: 'sega saturn', scd: 'sega cd mega cd', s32x: 'sega 32x', tg16: 'turbografx pc engine',
     neo: 'neo geo neogeo snk', ngp: 'neo geo pocket', a2600: 'atari 2600', a5200: 'atari 5200', a7800: 'atari 7800', jag: 'atari jaguar', lynx: 'atari lynx', pc: 'windows computer' };
   function buildChips() {
+    if (state.hb) return hbChips();
     var keepScroll = ui.chips.scrollTop, hadFocus = document.activeElement && document.activeElement.classList.contains('csearch');
     ui.chips.innerHTML = '';
     var nf = Object.keys(state.favs).length, nc = Object.keys(state.col).length;
@@ -498,6 +500,7 @@
   }
   function updateViewTitle() {
     if (!ui.viewTitle) return;
+    if (state.hb) return hbTitle();
     var k = state.platform, p = platOf(k);
     if (ui.hero) {
       var fam = FAMILIES.find(function (f) { return f.keys.indexOf(k) >= 0; });
@@ -551,6 +554,7 @@
   }
 
   async function selectPlatform(key) {
+    if (state.hb) { state.platform = key; return; } // the official list loads in the background; homebrew has its own picker
     state.platform = key; state.shown = 240;
     ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === key); });
     updateViewTitle();
@@ -677,6 +681,7 @@
   }
 
   function currentList() {
+    if (state.hb) return hbList();
     var out = [];
     if (state.platform === 'fav') {
       for (var fk in state.favs) out.push(state.favs[fk]);
@@ -708,6 +713,8 @@
   }
 
   function render() {
+    if (state.hb) return hbRender();
+    ui.offToggle.style.display = ''; ui.hbTools.classList.add('hidden');
     var list = currentList();
     ui.grid.innerHTML = '';
     var needSave = OFFLINE ? [] : list.filter(function (g) { return !offlineGame(g); });
@@ -758,6 +765,255 @@
     });
     ui.grid.appendChild(frag);
     ui.more.style.display = list.length > state.shown ? 'block' : 'none';
+  }
+
+  /* ---------- Homebrew ----------
+     The Official / Homebrew switch at the top of the sidebar. Homebrew shows the apps people actually
+     use on each console, straight from the community's own app stores (nothing is downloaded or
+     installed: it's just names, icons and descriptions), and makes an official-style case for any of them. */
+  var HB = {
+    wii:   { label: 'Wii',    color: '#3fb6f0', src: 'osc',  fam: 'Nintendo' },
+    wiiu:  { label: 'Wii U',  color: '#1aa3d9', src: 'wiiu', fam: 'Nintendo' },
+    sw:    { label: 'Switch', color: '#e60012', src: 'sw',   fam: 'Nintendo' },
+    '3ds': { label: '3DS',    color: '#e4322b', src: 'udb',  fam: 'Nintendo' },
+    ds:    { label: 'DS',     color: '#a7aab3', src: 'udb',  fam: 'Nintendo' }
+  };
+  var HB_SRC = {
+    osc:  { url: 'https://hbb1.oscwii.org/api/v3/contents', name: 'Open Shop Channel' },
+    wiiu: { url: 'https://wiiu.cdn.fortheusers.org/repo.json', name: 'Homebrew App Store', cdn: 'https://wiiu.cdn.fortheusers.org' },
+    sw:   { url: 'https://switch.cdn.fortheusers.org/repo.json', name: 'Homebrew App Store', cdn: 'https://switch.cdn.fortheusers.org' },
+    udb:  { url: 'https://db.universal-team.net/data/full.json', name: 'Universal-DB' }
+  };
+  // The Open Shop Channel doesn't publish download counts, so the Wii's best-known apps go first.
+  var HB_WII_TOP = ['USB Loader GX', 'WiiFlow WFL', 'Nintendont', 'Priiloader Installer', 'd2x cIOS installer', 'CleanRip', 'WiiXplorer', 'Snes9x GX', 'FCE Ultra GX',
+    'Visual Boy Advance GX', 'Genesis Plus GX', 'WiiMC', 'Not64', 'WoxelCraft', 'Super Mario War Wii', 'Configurable USB Loader', 'WiiFlow Channel Installer', 'Wii64',
+    'ScummVM', 'DOSBox Wii', 'Homebrew Browser', 'SaveGame Manager GX', 'MPlayer CE', 'Wii Mod Lite', 'YAWM ModMii Edition', 'WAD Manager', 'Mii Installer'];
+  var HB_CATS = [['all', 'All kinds'], ['game', '🎮 Games'], ['emulator', '🕹 Emulators'], ['utility', '🛠 Tools & loaders'], ['media', '🎵 Media & themes'], ['other', '✨ Other']];
+  var hbData = {}, hbLoading = {};
+  state.hbPlat = 'wii'; state.hbSort = 'pop'; state.hbCat = 'all';
+  try { state.hbPlat = localStorage.getItem('cg_hbplat') || 'wii'; if (!HB[state.hbPlat]) state.hbPlat = 'wii'; } catch (e) { }
+
+  function hbCat(c) {
+    c = String(c || '').toLowerCase();
+    if (/game|demo|concept/.test(c)) return 'game';
+    if (/emu/.test(c)) return 'emulator';
+    if (/util|tool|advanced|loader|aio|app/.test(c)) return 'utility';
+    if (/media|theme|music|video/.test(c)) return 'media';
+    return 'other';
+  }
+  function hbDate(s) { // "dd/mm/yyyy", ISO text or seconds
+    if (!s) return 0;
+    if (typeof s === 'number') return s < 1e12 ? s * 1000 : s;
+    var m = /^(\d\d)\/(\d\d)\/(\d{4})$/.exec(s);
+    return m ? Date.UTC(+m[3], +m[2] - 1, +m[1]) : (Date.parse(s) || 0);
+  }
+  function hbClip(t, n) { t = String(t || '').replace(/\\n/g, '\n').replace(/\r/g, '').trim(); return t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + '…' : t; }
+  // Every source becomes the same small shape: { hb, id, p, t, a (author), d (short), ld (long), cat, icon, page, pop, date }
+  function hbParse(src, raw) {
+    var out = [], S = HB_SRC[src];
+    if (src === 'osc') {
+      var top = {}; HB_WII_TOP.forEach(function (n, i) { top[norm(n)] = HB_WII_TOP.length - i; });
+      raw.forEach(function (x) {
+        if (x.supported_platforms && x.supported_platforms.indexOf('wii') < 0 && x.supported_platforms.indexOf('vwii') < 0) return;
+        out.push({ hb: 1, id: x.slug, p: 'wii', t: x.name, a: x.author || '', d: hbClip(x.description && x.description.short, 160), ld: hbClip(x.description && x.description.long, 700),
+          cat: hbCat(x.category), icon: x.url && x.url.icon, page: 'https://oscwii.org/library/app/' + encodeURIComponent(x.slug), pop: top[norm(x.name)] || 0, date: hbDate(x.release_date), v: x.version || '', src: S.name });
+      });
+    } else if (src === 'wiiu' || src === 'sw') {
+      (raw.packages || []).forEach(function (x) {
+        if (/theme/i.test(x.category) && src === 'sw') return; // hundreds of menu themes would drown the apps
+        out.push({ hb: 1, id: x.name, p: src, t: x.title || x.name, a: x.author || '', d: hbClip(x.description, 160), ld: hbClip(x.details || x.description, 700),
+          cat: hbCat(x.category), icon: S.cdn + '/packages/' + encodeURIComponent(x.name) + '/icon.png', page: x.url || '', pop: x.app_dls || 0, date: hbDate(x.appCreated || x.updated), v: x.version || '', src: S.name });
+      });
+    } else if (src === 'udb') {
+      raw.forEach(function (x) {
+        var sys = (x.systems || []).map(function (y) { return String(y).toLowerCase(); });
+        ['3ds', 'ds'].forEach(function (k) {
+          if (sys.indexOf(k) < 0) return;
+          out.push({ hb: 1, id: x.slug, p: k, t: x.title, a: x.author || '', d: hbClip(x.description, 160), ld: hbClip(x.long_description || x.description, 700),
+            cat: hbCat((x.categories || [])[0]), icon: x.icon || x.image, page: 'https://db.universal-team.net/' + k + '/' + encodeURIComponent(x.slug), pop: x.stars || 0,
+            date: hbDate(x.created || x.updated), v: x.version || '', src: S.name });
+        });
+      });
+    }
+    return out.filter(function (g) { return g.t; });
+  }
+  async function hbJson(url) {
+    try {
+      var r = await fetch(url, { cache: 'no-cache' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) {
+      if (!native('cgHttpGet')) throw e;
+      var x = await window.cgHttpGet(url), bin = atob(x.b64), u8 = new Uint8Array(bin.length);
+      for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(u8));
+    }
+  }
+  // Lists are kept for a day, and an older copy is used if the store can't be reached.
+  function hbLoad(src) {
+    if (hbData[src]) return Promise.resolve(hbData[src]);
+    if (hbLoading[src]) return hbLoading[src];
+    hbLoading[src] = (async function () {
+      var c = null; try { c = await cacheGet('hb_' + src); } catch (e) { }
+      if (c && c.list && Date.now() - c.at < 864e5) return (hbData[src] = c.list);
+      try {
+        var list = hbParse(src, await hbJson(HB_SRC[src].url));
+        if (!list.length) throw new Error('the list came back empty');
+        cachePut('hb_' + src, { at: Date.now(), list: list });
+        return (hbData[src] = list);
+      } catch (e) {
+        if (c && c.list) { toast('Showing the homebrew list from ' + new Date(c.at).toLocaleDateString() + ' (couldn\'t refresh it)'); return (hbData[src] = c.list); }
+        throw e;
+      }
+    })().finally(function () { delete hbLoading[src]; });
+    return hbLoading[src];
+  }
+
+  function hbToggle() {
+    function seg(on, text, title) {
+      return el('button', { class: 'hbseg' + ((!!state.hb) === on ? ' on' : ''), title: title, text: text, onclick: function () { setHbMode(on); } });
+    }
+    return el('div', { class: 'hbtog' }, [seg(false, 'Official', 'Real game covers from The Cover Project'), seg(true, 'Homebrew', 'Homebrew apps and games, made into official-style cases')]);
+  }
+  function setHbMode(on) {
+    if (!!state.hb === on) return;
+    closePanel();
+    state.hb = on; state.query = ''; ui.search.value = ''; state.shown = 240;
+    ui.hbTog.querySelectorAll('.hbseg').forEach(function (b, i) { b.classList.toggle('on', (i === 1) === on); });
+    ui.root.classList.toggle('hbmode', on);
+    ui.search.placeholder = on ? 'Search homebrew…  (e.g. USB Loader GX, WiiFlow, emulators)' : 'Search games…  (e.g. Halo, Mario, Gran Turismo)';
+    if (on) { buildChips(); hbSelect(state.hbPlat); }
+    else { ui.offToggle.style.display = ''; ui.hbTools.classList.add('hidden'); buildChips(); render(); selectPlatform(state.platform); }
+  }
+  function hbChips() {
+    ui.chips.innerHTML = '';
+    ui.chips.appendChild(el('div', { class: 'nh', text: 'Homebrew for' }));
+    Object.keys(HB).forEach(function (k) {
+      var h = HB[k], n = hbData[h.src] ? hbData[h.src].filter(function (g) { return g.p === k; }).length : 0;
+      ui.chips.appendChild(el('button', { class: 'chip lib' + (state.hbPlat === k ? ' on' : ''), 'data-k': k, onclick: function () { hbSelect(k); } },
+        [el('span', { class: 'ni hbdot', style: 'background:' + h.color }), el('span', { class: 'nl', text: h.label }), n ? el('span', { class: 'nc', text: n.toLocaleString() }) : null]));
+    });
+    ui.chips.appendChild(el('div', { class: 'hbnote', text: 'Apps come from the Open Shop Channel (Wii), the Homebrew App Store (Wii U, Switch) and Universal-DB (3DS, DS). Cover Grabber only shows them so you can make a case; it doesn\'t download or install anything.' }));
+    hbTitle();
+  }
+  function hbTitle() {
+    var h = HB[state.hbPlat];
+    ui.hero.style.setProperty('--hc', h.color);
+    ui.heroKicker.textContent = state.query ? 'Search · Homebrew' : 'Homebrew · from ' + HB_SRC[h.src].name;
+    ui.heroMark.textContent = state.query ? '⌕' : h.label;
+    ui.viewTitle.textContent = state.query ? 'Results for “' + state.query + '”' : h.label + ' homebrew';
+  }
+  async function hbSelect(k) {
+    state.hbPlat = k; state.shown = 240;
+    try { localStorage.setItem('cg_hbplat', k); } catch (e) { }
+    ui.chips.querySelectorAll('.chip').forEach(function (c) { c.classList.toggle('on', c.getAttribute('data-k') === k); });
+    hbRender();
+    var src = HB[k].src;
+    if (hbData[src]) return;
+    try { await hbLoad(src); }
+    catch (e) {
+      if (state.hb && state.hbPlat === k) {
+        ui.grid.innerHTML = '';
+        ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'Couldn\'t load the ' + HB[k].label + ' homebrew list from ' + HB_SRC[src].name + ' (' + (e.message || e) + '). Check your internet connection and try again.' }),
+          el('button', { class: 'big', text: 'Try again', onclick: function () { hbSelect(k); } })]));
+        setStatus('');
+      }
+      return;
+    }
+    if (state.hb) { hbChips(); if (state.hbPlat === k) hbRender(); }
+  }
+  function hbList() {
+    var all = (hbData[HB[state.hbPlat].src] || []).filter(function (g) { return g.p === state.hbPlat; });
+    var out = state.hbCat === 'all' ? all.slice() : all.filter(function (g) { return g.cat === state.hbCat; });
+    var q = norm(state.query);
+    if (q) {
+      var words = q.split(' ');
+      out = out.filter(function (g) {
+        var t = g._n || (g._n = norm(g.t + ' ' + g.a));
+        return words.every(function (w) { return t.indexOf(w) >= 0; });
+      });
+    }
+    var byName = function (a, b) { return a.t.localeCompare(b.t); };
+    out.sort(state.hbSort === 'name' ? byName : state.hbSort === 'new' ? function (a, b) { return (b.date || 0) - (a.date || 0) || byName(a, b); }
+      : function (a, b) { return (b.pop || 0) - (a.pop || 0) || byName(a, b); });
+    return out;
+  }
+  function hbTools() {
+    var box = ui.hbTools; box.innerHTML = '';
+    var sort = el('select', { class: 'hbsel', title: 'Order', onchange: function (e) { state.hbSort = e.target.value; state.shown = 240; hbRender(); } },
+      [['pop', 'Most popular'], ['name', 'A–Z'], ['new', 'Newest']].map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
+    sort.value = state.hbSort;
+    var cat = el('select', { class: 'hbsel', title: 'Kind of app', onchange: function (e) { state.hbCat = e.target.value; state.shown = 240; hbRender(); } },
+      HB_CATS.map(function (o) { return el('option', { value: o[0], text: o[1] }); }));
+    cat.value = state.hbCat;
+    box.append(cat, sort);
+    box.classList.remove('hidden');
+  }
+  function hbRender() {
+    ui.offToggle.style.display = 'none'; ui.bulk.classList.add('hidden'); ui.colbar.classList.add('hidden'); ui.recent.classList.add('hidden');
+    ui.grid.classList.remove('pics');
+    hbTools(); hbTitle();
+    ui.grid.innerHTML = '';
+    var h = HB[state.hbPlat];
+    if (!hbData[h.src]) {
+      ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: 'Loading ' + h.label + ' homebrew…' })]));
+      ui.more.style.display = 'none'; setStatus(''); return;
+    }
+    var list = hbList();
+    if (!list.length) {
+      ui.grid.appendChild(el('div', { class: 'empty' }, [el('p', { text: state.query ? 'No ' + h.label + ' homebrew matches that search.' : 'Nothing of that kind for ' + h.label + '.' })]));
+      ui.more.style.display = 'none'; setStatus('0 apps'); return;
+    }
+    setStatus(list.length.toLocaleString() + ' app' + (list.length === 1 ? '' : 's') + (state.query ? ' found' : ''));
+    var frag = document.createDocumentFragment(), rankOn = state.hbSort === 'pop' && !state.query;
+    list.slice(0, state.shown).forEach(function (g, i) {
+      var im = g.icon ? el('img', { alt: '', loading: 'lazy', decoding: 'async', src: g.icon }) : null;
+      if (im) {
+        im.onload = function () { if (Math.max(im.naturalWidth, im.naturalHeight) < 96) im.classList.add('px'); };
+        im.onerror = function () { im.replaceWith(el('span', { class: 'hbnoimg', text: '🧩' })); };
+      }
+      frag.appendChild(el('button', { class: 'card hbcard', style: '--pc:' + h.color, onclick: function () { hbOpen(g); } }, [
+        el('span', { class: 'hbi' }, [im || el('span', { class: 'hbnoimg', text: '🧩' })]),
+        el('span', { class: 'title', text: g.t }),
+        g.a ? el('span', { class: 'hba', text: 'by ' + g.a }) : null,
+        el('span', { class: 'row' }, [el('span', { class: 'plat', style: 'background:' + h.color, text: h.label }),
+          rankOn && g.pop ? el('span', { class: 'hbrank', text: '#' + (i + 1) }) : null])
+      ]));
+    });
+    ui.grid.appendChild(frag);
+    ui.more.style.display = list.length > state.shown ? 'block' : 'none';
+  }
+  function hbOpen(g) {
+    curGame = g;
+    var h = HB[g.p];
+    ui.panel.classList.remove('hidden');
+    ui.panel.innerHTML = '';
+    var im = g.icon ? el('img', { alt: '', src: g.icon, onload: function (e) { if (Math.max(e.target.naturalWidth, e.target.naturalHeight) < 96) e.target.classList.add('px'); } }) : el('span', { class: 'hbnoimg', text: '🧩' });
+    var kind = (HB_CATS.find(function (c) { return c[0] === g.cat; }) || ['', ''])[1].replace(/^\S+\s/, '');
+    var box = el('div', { class: 'box' }, [
+      el('div', { class: 'boxhead' }, [
+        el('div', {}, [el('div', { class: 'gt', text: g.t }), el('div', { class: 'muted', text: 'Homebrew · ' + h.label + (g.a ? ' · by ' + g.a : '') })]),
+        el('div', { class: 'hbtns' }, [
+          el('button', { class: 'x nav', title: 'Previous (←)', text: '‹', onclick: function () { stepGame(-1); } }),
+          el('button', { class: 'x nav', title: 'Next (→)', text: '›', onclick: function () { stepGame(1); } }),
+          el('button', { class: 'x', title: 'Close (Esc)', text: '✕', onclick: closePanel })
+        ])
+      ]),
+      el('div', { class: 'hbinfo' }, [
+        el('div', { class: 'hbbig' }, [im]),
+        el('div', { class: 'hbtext' }, [
+          el('div', { class: 'hbmeta' }, [kind ? el('span', { text: kind }) : null, g.v ? el('span', { text: 'Version ' + g.v }) : null,
+            g.date ? el('span', { text: new Date(g.date).getFullYear() }) : null, el('span', { text: 'From ' + g.src })]),
+          el('p', { class: 'hbdesc', text: g.ld || g.d || 'No description.' })
+        ])
+      ]),
+      el('div', { class: 'boxfoot' }, [
+        el('button', { class: 'big', text: '🎨 Make an official-style ' + h.label + ' case', onclick: function () { closePanel(); window.__cgDesigner.homebrew(Object.assign({ pl: h.label }, g)); } }),
+        g.page ? el('button', { class: 'ghost', text: 'About it on ' + g.src + ' ↗', onclick: function () { openExternal(g.page); } }) : null
+      ])
+    ]);
+    ui.panel.appendChild(box);
+    ui.panel.onclick = function (e) { if (e.target === ui.panel) closePanel(); };
   }
 
   function setStatus(s) { ui.status.textContent = s; clearTimeout(setStatus._t); setStatus._t = setTimeout(updateNavCounts, 300); }
@@ -2125,6 +2381,7 @@
   function closePanel() { ui.panel.classList.add('hidden'); ui.panel.innerHTML = ''; curGame = null; }
 
   async function openGame(g) {
+    if (g.hb) return hbOpen(g);
     curGame = g; addRecent(g);
     ui.panel.classList.remove('hidden');
     ui.panel.innerHTML = '';
@@ -3034,6 +3291,24 @@
     '.v2 .card:not(.haspic):hover{transform:translateY(-3px)}',
     '.v2 .card.haspic .pv{aspect-ratio:3/4;border-bottom:0}.v2 .card.haspic .pv img{object-position:100% 50%}',
     '.v2 .card.haspic .pv::before{content:"";position:absolute;inset:auto 0 0 0;height:40%;background:linear-gradient(transparent,#0006);z-index:1;pointer-events:none}',
+    '.hbtog{display:flex;gap:3px;margin:0 16px 6px;padding:3px;background:var(--s1);border:1px solid var(--bd);border-radius:11px}',
+    '.hbseg{flex:1;border:0;background:none;color:var(--mut);font:inherit;font-size:12.5px;font-weight:700;padding:7px 0;border-radius:8px;cursor:pointer;transition:.14s}',
+    '.hbseg:hover{color:var(--tx)}.hbseg.on{background:var(--ac);color:var(--onac)}',
+    '.hbmode .hbseg.on{background:#7c5cff;color:#fff}',
+    '.v2 .hbdot{width:10px;height:10px;border-radius:50%;margin:0 3px}',
+    '.hbnote{font-size:11px;line-height:1.45;color:var(--mut2);padding:12px 10px}',
+    '.hbtools{display:flex;gap:6px;flex-wrap:wrap}.hbtools.hidden{display:none}',
+    '.hbsel{background:var(--s1);color:var(--tx);border:1px solid var(--bd);border-radius:9px;padding:6px 8px;font:inherit;font-size:12.5px}',
+    '.hbcard{gap:6px}.hbi{display:flex;align-items:center;justify-content:center;align-self:stretch;height:96px;border-radius:9px;background:#0003;overflow:hidden}',
+    '.hbi img{max-width:92%;max-height:86px;object-fit:contain}.hbi img.px,.hbbig img.px{image-rendering:pixelated;width:72px;height:72px;object-fit:contain}',
+    '.hbnoimg{font-size:34px;opacity:.6}.hba{font-size:11.5px;color:var(--mut);margin-top:-4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}',
+    '.hbrank{font-size:11px;font-weight:800;color:var(--mut)}',
+    '.v2 .hbcard>*{order:0!important}.v2 .hbcard .hba{margin-top:-4px;padding:0 12px;box-sizing:border-box}.v2 .hbcard .row{margin-bottom:10px}',
+    '.hbinfo{display:flex;gap:18px;padding:16px 20px;overflow:auto;flex:1;min-height:0}',
+    '.hbbig{flex:none;width:180px;height:150px;display:flex;align-items:center;justify-content:center;background:#0003;border-radius:12px}.hbbig img{max-width:160px;max-height:130px}.hbbig img.px{width:128px;height:128px}',
+    '.hbtext{flex:1;min-width:0}.hbmeta{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.hbmeta span{font-size:11.5px;font-weight:700;background:var(--s2);color:var(--tx2);padding:3px 8px;border-radius:6px}',
+    '.hbdesc{white-space:pre-line;font-size:13.5px;line-height:1.55;color:var(--tx2);margin:0}',
+    '@media (max-width:760px){.hbtog{margin:0 10px 6px}.hbinfo{flex-direction:column;padding:12px}.hbbig{width:auto}.hbi{height:72px}.hbnote{display:none}}',
     '.v2 .more{margin:0 auto 30px}',
     '.v2 .empty{grid-column:1/-1}',
     '@media (max-width:760px){' +

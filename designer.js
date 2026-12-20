@@ -703,6 +703,7 @@
     { key: 'ps5',  name: 'PS5',      lib: 'ps5',  layout: 'top',   banner: 'PS5',             bg: '#ffffff', strip: '#ffffff', text: '#111111', edge: '#e5e5e5', font: '"Segoe UI",Arial', weight: '700' },
     { key: '3ds',  name: '3DS',      lib: '3ds',  layout: 'right', banner: 'NINTENDO 3DS',    bg: '#ffffff', strip: '#ffffff', text: '#d7141a', edge: '#e2e2e2', font: '"Segoe UI Black","Arial Black",Arial' },
     { key: 'ds',   name: 'DS',       lib: 'ds',   layout: 'left',  banner: 'NINTENDO DS',     bg: '#ffffff', strip: '#ffffff', text: '#5d6168', edge: '#d0d2d6', font: '"Segoe UI Black","Arial Black",Arial' },
+    { key: 'wiiu', name: 'Wii U',                 layout: 'top',   banner: 'Wii U',           bg: '#ffffff', strip: '#009ac7', text: '#ffffff', font: '"Segoe UI Black","Arial Black",Arial' },
     { key: 'sw',   name: 'Switch',                layout: 'top',   banner: 'NINTENDO SWITCH', bg: '#ffffff', strip: '#e60012', text: '#ffffff', font: '"Segoe UI Black","Arial Black",Arial' },
     { key: 'gc',   name: 'GameCube',              layout: 'top',   banner: 'NINTENDO GAMECUBE', bg: '#ffffff', strip: '#2b2b2b', text: '#ffffff', edge: '#6a5acd', font: '"Segoe UI Black","Arial Black",Arial' },
     { key: 'none', name: 'No banner',             layout: 'none',  banner: '',                bg: '#ffd23f' }
@@ -716,7 +717,7 @@
   var toast = function (m, p) { if (window.__cgToast) window.__cgToast(m, p); };
 
   // the real case each console's games come in
-  var CASE_FOR = { wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps3e: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
+  var CASE_FOR = { wiiu: 'wiiu', wii: 'dvd', x360: 'dvd', gc: 'dvd', xone: 'bluray', ps3: 'bluray', ps3e: 'bluray', ps4: 'bluray', ps5: 'bluray', '3ds': '3ds', ds: 'ds', sw: 'switch' };
   function caseOf(k) { return CASES.find(function (c) { return c.key === k; }) || CASES[0]; }
 
   function open() {
@@ -725,7 +726,7 @@
       bgImg: null, layers: [], sel: null, drag: null, spineText: '' };
     D.undo = null; D.redo = [];
     build();
-    loadAutosave().then(function (ok) {
+    D.ready = loadAutosave().then(function (ok) {
       if (!ok) { addText(null, { y: 0.5, size: 0.075 }); D.undo = [snapshot()]; draw(); }
       else toast('Restored your last design');
       if (D.look.lib && !D.realBanner) autoRealBanner(D.look);
@@ -863,7 +864,7 @@
       el('h4', { text: '2 · Console look' }),
       D.looks,
       el('div', { class: 'dz-row' }, [D.realBtn, D.realLogoBtn]), D.realStatus,
-      el('label', { class: 'dz-chk' }, [el('input', { type: 'checkbox', onchange: function (e) { D.allowDrawn = e.target.checked; draw(); } }), ' Show a drawn stand-in while there\'s no real one']),
+      el('label', { class: 'dz-chk' }, [(D.drawnChk = el('input', { type: 'checkbox', onchange: function (e) { D.allowDrawn = e.target.checked; draw(); } })), ' Show a drawn stand-in while there\'s no real one']),
       field('Banner text', D.bannerIn),
       field('Spine title', D.spineIn)]), grp('logos', [
       el('h4', { text: '3 · Logos & fronts from any game' }),
@@ -2356,5 +2357,118 @@
     open(); D.root.classList.remove('hidden');
     setTimeout(function () { D.libSearch.value = g.t; libSearch(); openGamePieces(g); D.pieces.scrollIntoView({ block: 'nearest' }); }, 50);
   }
-  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, openWrap: openWrap, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, autoCaseFor: autoCaseFor, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
+  /* ---------- homebrew covers ----------
+     A homebrew app gets a cover in the style of its console's real games: the real case size, the
+     console strip (copied from a real cover where we can), full-bleed art built from the app's own
+     icon, the title, and a back with the app's description. Everything stays editable afterwards. */
+  var HB_LOOK = { wii: 'wii', wiiu: 'wiiu', sw: 'sw', '3ds': '3ds', ds: 'ds' };
+  function loadCorsImg(url) {
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+      .then(function (b) { return loadImg(URL.createObjectURL(b)); })
+      .catch(function (e) {
+        if (!native('cgHttpGet')) throw e;
+        return window.cgHttpGet(url).then(function (x) { return loadImg('data:' + (x.type || 'image/png') + ';base64,' + x.b64); });
+      });
+  }
+  // the colour the icon is mostly made of (ignoring see-through, near-white and near-black pixels)
+  function mainColour(img) {
+    var c = document.createElement('canvas'); c.width = c.height = 24;
+    var x = c.getContext('2d'); x.drawImage(img, 0, 0, 24, 24);
+    var px = x.getImageData(0, 0, 24, 24).data, r = 0, g = 0, b = 0, n = 0;
+    for (var i = 0; i < px.length; i += 4) {
+      if (px[i + 3] < 128) continue;
+      var mx = Math.max(px[i], px[i + 1], px[i + 2]), mn = Math.min(px[i], px[i + 1], px[i + 2]);
+      if (mx < 30 || mn > 230) continue;
+      var w = 1 + (mx - mn) / 40; r += px[i] * w; g += px[i + 1] * w; b += px[i + 2] * w; n += w;
+    }
+    if (!n) return [40, 44, 60];
+    return [r / n, g / n, b / n];
+  }
+  function shade(c, k) { return 'rgb(' + c.map(function (v) { return Math.max(0, Math.min(255, Math.round(v * k))); }).join(',') + ')'; }
+  function hbFront(icon, w, h) {
+    var c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+    var x = c.getContext('2d'), col = icon ? mainColour(icon) : [40, 44, 60];
+    var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, shade(col, 1.05)); g.addColorStop(0.55, shade(col, 0.6)); g.addColorStop(1, shade(col, 0.18));
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    if (icon) {
+      var iw = icon.naturalWidth, ih = icon.naturalHeight, small = Math.max(iw, ih) < 96;
+      // soft glow of the icon behind everything
+      x.save(); x.globalAlpha = 0.35; x.filter = 'blur(' + Math.round(w * 0.05) + 'px)';
+      var gs = Math.max(w / iw, h / ih) * 1.1; x.drawImage(icon, (w - iw * gs) / 2, (h * 0.42) - ih * gs / 2, iw * gs, ih * gs); x.restore();
+      // the icon itself, big and sharp
+      var s = Math.min(w * 0.7 / iw, h * 0.46 / ih);
+      var dw = iw * s, dh = ih * s, dx = (w - dw) / 2, dy = h * 0.42 - dh / 2;
+      x.save(); x.shadowColor = 'rgba(0,0,0,.55)'; x.shadowBlur = w * 0.04; x.shadowOffsetY = w * 0.012;
+      x.imageSmoothingEnabled = !small; x.drawImage(icon, dx, dy, dw, dh); x.restore();
+    }
+    var v = x.createLinearGradient(0, h * 0.62, 0, h); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.55)');
+    x.fillStyle = v; x.fillRect(0, h * 0.62, w, h * 0.38);
+    return c;
+  }
+  function hbBack(icon, w, h) {
+    var c = document.createElement('canvas'); c.width = Math.round(w); c.height = Math.round(h);
+    var x = c.getContext('2d'), col = icon ? mainColour(icon) : [40, 44, 60];
+    var g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, shade(col, 0.35)); g.addColorStop(1, shade(col, 0.12));
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    if (icon) {
+      var iw = icon.naturalWidth, ih = icon.naturalHeight, s = Math.min(w * 0.36 / iw, h * 0.2 / ih);
+      x.imageSmoothingEnabled = Math.max(iw, ih) >= 96;
+      x.drawImage(icon, (w - iw * s) / 2, h * 0.08, iw * s, ih * s);
+    }
+    return c;
+  }
+  function wrapText(text, ctx, maxW, maxLines) {
+    var out = [], words = String(text || '').replace(/\s+/g, ' ').trim().split(' '), line = '';
+    for (var i = 0; i < words.length; i++) {
+      var t = line ? line + ' ' + words[i] : words[i];
+      if (ctx.measureText(t).width > maxW && line) { out.push(line); line = words[i]; if (out.length >= maxLines) break; }
+      else line = t;
+    }
+    if (out.length < maxLines && line) out.push(line);
+    else if (out.length >= maxLines) out[maxLines - 1] = out[maxLines - 1].replace(/\s*\S*$/, '') + '…';
+    return out.join('\n');
+  }
+  function hbText(text, area, o) {
+    var L = { type: 'text', text: text, x: area.x + area.w / 2, y: area.y + area.h * o.y, size: area.h * o.size, font: o.font || 'Arial Black',
+      color: o.color || '#ffffff', stroke: o.stroke || 0, strokeColor: o.strokeColor || '#1d1a24', rot: 0 };
+    D.layers.push(L);
+    var m = textMetrics(L, D.ctx);
+    if (m.w > area.w * (o.maxW || 0.86)) L.size *= area.w * (o.maxW || 0.86) / m.w; // shrink long names to fit
+    return L;
+  }
+  async function homebrew(g) {
+    open(); D.root.classList.remove('hidden');
+    if (D.ready) { try { await D.ready; } catch (e) { } }
+    toast('Making a ' + (g.pl || '') + ' style cover for ' + g.t + '…');
+    var icon = null;
+    if (g.icon) { try { icon = await loadCorsImg(g.icon); } catch (e) { toast('Couldn\'t get the app\'s icon, so the cover has no picture yet. Add one with "Picture".'); } }
+    var lk = LOOKS.find(function (l) { return l.key === HB_LOOK[g.p]; }) || LOOKS.find(function (l) { return l.key === 'none'; });
+    D.layers = []; D.sel = null; D.bgImg = null; D.grad = false;
+    D.frontOnly = false; D.frontChk.checked = false;
+    setLook(lk);
+    // the drawn strip shows straight away (and stays if a real one can't be copied); a real one replaces it when it arrives
+    D.allowDrawn = true; if (D.drawnChk) D.drawnChk.checked = true;
+    D.caseKey = CASE_FOR[lk.key] || 'dvd'; renderCases(); resizeCanvas();
+    var f = frontRect(), b = backRect();
+    addFitted(await canvasToImg(hbFront(icon, f.w, f.h)), 'front');
+    if (b) addFitted(await canvasToImg(hbBack(icon, b.w, b.h)), 'back');
+    hbText(g.t, f, { y: 0.8, size: 0.085, stroke: f.h * 0.008 });
+    if (g.a) hbText('by ' + g.a, f, { y: 0.885, size: 0.034, font: 'Segoe UI', maxW: 0.8 });
+    hbText('HOMEBREW', f, { y: 0.95, size: 0.026, font: 'Segoe UI Black', color: '#ffd23f' });
+    if (b) {
+      var desc = g.ld || g.d || '';
+      hbText(g.t, b, { y: 0.36, size: 0.055 });
+      if (desc) {
+        var tmp = { size: b.h * 0.03, font: 'Segoe UI' }; D.ctx.font = tmp.size + 'px "Segoe UI"';
+        var body = wrapText(desc, D.ctx, b.w * 0.8, 10);
+        var L = hbText(body, b, { y: 0.62, size: 0.03, font: 'Segoe UI', maxW: 0.84 });
+        L.y = b.y + b.h * 0.44 + textMetrics(L, D.ctx).h / 2; // top-aligned under the title
+      }
+      hbText('Homebrew' + (g.a ? ' by ' + g.a : '') + (g.src ? ' · from ' + g.src : ''), b, { y: 0.94, size: 0.022, font: 'Segoe UI', color: '#cfcad9', maxW: 0.9 });
+    }
+    D.spineText = g.t; D.spineIn.value = g.t;
+    D.sel = null; draw(); showProps(); fitCanvas();
+  }
+
+  window.__cgDesigner = { open: open, cutFrom: cutFrom, openWithGame: openWithGame, openWrap: openWrap, homebrew: homebrew, _t: { cropBanner: cropBanner, consoleLogo: consoleLogo, autoPieces: autoPieces, stripLooksRight: stripLooksRight, LOOKS: LOOKS, addFitted: addFitted, autoCaseFor: autoCaseFor, dims: dims, state: function () { return D; }, setCase: function (k) { D.caseKey = k; renderCases(); resizeCanvas(); draw(); }, setFront: function (v) { D.frontOnly = v; D.frontChk.checked = v; resizeCanvas(); draw(); } } };
 })();

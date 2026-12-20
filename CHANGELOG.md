@@ -2,6 +2,18 @@
 
 Newest first. Each version also lists problems that were found in it and fixed later.
 
+## 1.8.8
+**Homebrew: make a proper case for the apps you actually use** 🧩
+
+- **New Official / Homebrew switch** at the top of the sidebar. Homebrew swaps the app over to homebrew apps and games, and you pick the console underneath, just like normal.
+- **About 1,500 homebrew apps** from the community's own app stores:
+  - **Wii** (about 300, from the Open Shop Channel): USB Loader GX, WiiFlow, Nintendont, Priiloader, CleanRip, WoxelCraft, the GX emulators and loads more.
+  - **Wii U** (about 220) and **Switch** (about 500), from the Homebrew App Store.
+  - **3DS** (about 400) and **DS** (about 80), from Universal-DB.
+- **Sorted by most popular**, with a #1, #2, #3… rank, or A–Z or newest. Filter by games, emulators, tools & loaders or media. Search works too, including by who made it.
+- **🎨 Make an official-style case:** open any app and press one button. You get that console's real case size and console strip (Wii, 3DS and DS copy the real one from a real cover when they can), big art made from the app's icon, the name, the name on the spine, and a back with what the app does. Everything can be changed in the cover maker afterwards, then printed or saved like any other cover.
+- **Wii U look** added to the cover maker's console looks.
+
 ## 1.8.7
 **Lending and what you paid** 🤝💷
 
